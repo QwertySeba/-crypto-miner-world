@@ -22,17 +22,23 @@ async function request(path, method = "GET", body) {
   return data;
 }
 
-let health;
-for (let attempt = 0; attempt < 15; attempt++) {
-  const healthResponse = await fetch(new URL("/__staging/health", base), {
-    headers: { "X-Staging-Test-Key": key, "X-Staging-Test-User": testUserId },
-    cache: "no-store",
-  });
-  assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
-  health = await healthResponse.json();
-  if (health.testAuthConfigured && health.testKeyHeaderMatches && health.testUserHeaderValid) break;
+let health, healthError;
+for (let attempt = 0; attempt < 12; attempt++) {
+  try {
+    const healthResponse = await fetch(new URL("/__staging/health", base), {
+      headers: { "X-Staging-Test-Key": key, "X-Staging-Test-User": testUserId },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
+    health = await healthResponse.json();
+    if (health.testAuthConfigured && health.testKeyHeaderMatches && health.testUserHeaderValid) break;
+  } catch (error) {
+    healthError = String(error);
+  }
   await new Promise((resolve) => setTimeout(resolve, 2000));
 }
+assert.ok(health, `Staging health endpoint did not respond: ${healthError || "unknown error"}`);
 assert.equal(health.environment, "staging");
 assert.equal(health.database, "connected");
 assert.equal(health.catalogMiners, 5);

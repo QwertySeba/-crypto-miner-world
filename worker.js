@@ -25,7 +25,12 @@ async function processMiningCycle(env,id){
  }
  if(Number(p.mining_claim_ready)!==1){
   const total=14400*rate+Number(p.mining_remainder||0),reward=Math.floor(total),remainder=total-reward;
-  await env.DB.prepare("UPDATE players SET mining_claimable_coins=?,mining_remainder=?,mining_claim_ready=1 WHERE telegram_id=? AND mining_cycle_ends_at<=? AND mining_claim_ready=0").bind(reward,remainder,id,now).run();
+  const ready=await env.DB.prepare("UPDATE players SET mining_claimable_coins=?,mining_remainder=?,mining_claim_ready=1 WHERE telegram_id=? AND mining_cycle_ends_at<=? AND mining_claim_ready=0").bind(reward,remainder,id,now).run();
+  if(ready.meta?.changes&&reward>0){
+   const lang=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(id).first();
+   const message=lang?.language==="en"?"⛏️ Your mining cycle is complete!\\n\\nYour reward is ready to claim: "+reward+" Coins.\\nOpen Crypto Miner World and tap CLAIM REWARD.":"⛏️ Майнинг-цикл завершён!\\n\\nТвоя награда готова: "+reward+" Coins.\\nОткрой Crypto Miner World и нажми «ЗАБРАТЬ НАГРАДУ».";
+   await env.DB.prepare("INSERT OR IGNORE INTO bot_notification_outbox(telegram_id,notification_key,message_text) VALUES(?,?,?)").bind(id,"claim-ready:"+String(p.mining_cycle_ends_at),message).run();
+  }
  }
 }
 async function processAllMiningCycles(env){
@@ -36,6 +41,22 @@ async function processAllMiningCycles(env){
 async function telegramApi(env,method,payload){
  const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
  const d=await r.json();if(!d.ok)throw Error(d.description||("Telegram "+method+" failed"));return d.result;
+}
+async function queueDailyCoinStats(env){
+ const sql="INSERT OR IGNORE INTO bot_notification_outbox(telegram_id,notification_key,message_text) SELECT p.telegram_id,'daily-coins:'||strftime('%Y-%m-%d','now','+3 hours'),CASE WHEN p.language='en' THEN '📊 Your Crypto Miner World daily report\\n\\nEarned today: '||CAST(COALESCE(SUM(CASE WHEN t.amount>0 THEN t.amount ELSE 0 END),0) AS TEXT)||' Coins\\nIncome operations: '||CAST(COALESCE(SUM(CASE WHEN t.amount>0 THEN 1 ELSE 0 END),0) AS TEXT)||'\\n\\nDaily period: 00:00–23:59 Moscow time.' ELSE '📊 Твоя статистика Crypto Miner World за день\\n\\nЗаработано сегодня: '||CAST(COALESCE(SUM(CASE WHEN t.amount>0 THEN t.amount ELSE 0 END),0) AS TEXT)||' Coins\\nОпераций начисления: '||CAST(COALESCE(SUM(CASE WHEN t.amount>0 THEN 1 ELSE 0 END),0) AS TEXT)||'\\n\\nПериод: 00:00–23:59 по московскому времени.' END FROM players p LEFT JOIN transactions t ON t.telegram_id=p.telegram_id AND t.asset='coins' AND t.created_at>=datetime('now','+3 hours','start of day','-3 hours') AND t.created_at<datetime('now','+3 hours','start of day','+1 day','-3 hours') GROUP BY p.telegram_id";
+ await env.DB.prepare(sql).run();
+}
+async function drainBotNotificationOutbox(env){
+ const rows=await env.DB.prepare("SELECT id,telegram_id,message_text,attempts FROM bot_notification_outbox WHERE status='pending' ORDER BY id LIMIT 50").all();
+ for(const row of rows.results||[]){
+  try{
+   await telegramApi(env,"sendMessage",{chat_id:row.telegram_id,text:row.message_text,reply_markup:{inline_keyboard:[[{text:"Открыть Crypto Miner World",web_app:{url:"https://crypto-miner-world.muradguseinov500.workers.dev/"}}]]}});
+   await env.DB.prepare("UPDATE bot_notification_outbox SET status='sent',sent_at=unixepoch(),attempts=attempts+1,last_error=NULL WHERE id=? AND status='pending'").bind(row.id).run();
+  }catch(e){
+   const attempts=Number(row.attempts||0)+1;
+   await env.DB.prepare("UPDATE bot_notification_outbox SET attempts=?,status=?,last_error=? WHERE id=? AND status='pending'").bind(attempts,attempts>=5?"failed":"pending",String(e?.message||e).slice(0,500),row.id).run();
+  }
+ }
 }
 async function telegramWebhookSecret(env){
  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.BOT_TOKEN))));
@@ -547,4 +568,4 @@ export default{async fetch(req,env){
  if(url.pathname==="/styles.css")return new Response(CSS,{headers:{"Content-Type":"text/css; charset=utf-8","Cache-Control":"no-store"}});
  if(url.pathname==="/app.js")return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  return new Response("Not found",{status:404});
-},async scheduled(event,env,ctx){if(event.cron==="* * * * *")await processAllMiningCycles(env);if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainBotNotificationOutbox(env)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+
+const base = process.env.STAGING_BASE_URL;
+const key = process.env.STAGING_TEST_KEY;
+const testUserId = process.env.STAGING_TEST_USER_ID;
+assert.ok(base && key && testUserId, "Missing staging test environment");
+
+async function request(path, method = "GET", body) {
+  const response = await fetch(new URL(path, base), {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Staging-Test-Key": key,
+      "X-Staging-Test-User": testUserId,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const raw = await response.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new Error(`${path}: non-JSON response ${response.status}: ${raw.slice(0, 300)}`); }
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}: ${JSON.stringify(data)}`);
+  return data;
+}
+
+const healthResponse = await fetch(new URL("/__staging/health", base));
+assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
+const health = await healthResponse.json();
+assert.equal(health.environment, "staging");
+assert.equal(health.database, "connected");
+assert.equal(health.catalogMiners, 5);
+
+let profile = await request("/api/me");
+assert.equal(Number(profile.coins), 100000, "Staging-only test account should start with 100,000 test Coins");
+assert.equal(Number(profile.base.level), 1);
+
+profile = await request("/api/buy", "POST", {
+  miner_id: "pixel-miner-1",
+  idempotency_key: `staging-pixel-${testUserId}`,
+});
+let pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
+assert.equal(pixel.instances.length, 1, "Pixel purchase should create exactly one miner instance");
+const instanceId = Number(pixel.instances[0].instance_id);
+assert.ok(instanceId > 0);
+
+profile = await request("/api/miner/upgrade", "POST", { instance_id: instanceId });
+pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
+let instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
+assert.equal(Number(instance.upgrade_level), 1);
+assert.ok(Math.abs(Number(instance.incomePerHour) - 7.776) < 0.000001, "L1 Pixel hourly income should use +8% multiplier");
+
+profile = await request("/api/base/upgrade", "POST", {});
+assert.equal(Number(profile.base.level), 2);
+assert.equal(Number(profile.base.incomeMultiplier), 1.12);
+assert.equal(Number(profile.base.nextCost), 0, "Next base cost should be zero only if base maxed; check returned level-specific fields");
+pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
+instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
+assert.ok(Math.abs(Number(instance.incomePerHour) - 8.70912) < 0.00001, "L1 Pixel income with L2 base should include both multipliers");
+
+await request("/__staging/test/advance-cycle", "POST", {});
+const claim = await request("/api/mining/claim", "POST", {});
+assert.equal(claim.success, true, "Manual four-hour claim should complete");
+assert.ok(Number(claim.reward) > 0, "Manual claim should credit a positive reward");
+
+const sold = await request("/api/miner/sell", "POST", { instance_id: instanceId });
+assert.equal(Number(sold.sale.refund), 150, "Pixel sale should refund 30% of its 500 Coin base price");
+
+const finalProfile = await request("/api/me");
+assert.equal(finalProfile.miners.find((miner) => miner.id === "pixel-miner-1").instances.length, 0);
+assert.ok(Number(finalProfile.coins) > 0);
+
+console.log(JSON.stringify({
+  status: "passed",
+  environment: "staging",
+  testUserId,
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "four-hour claim", "30% sale refund"],
+  finalCoins: Number(finalProfile.coins),
+  minerInstanceId: instanceId,
+}));

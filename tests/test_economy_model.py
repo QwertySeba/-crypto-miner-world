@@ -85,6 +85,57 @@ class EconomyModelTests(unittest.TestCase):
         self.assertNotIn("level*1.5", APP)
         self.assertNotIn("price)*0.25", APP)
 
+    def test_migration_snapshots_unsettled_legacy_cycle_before_catalog_update(self):
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.executescript("""
+            CREATE TABLE players(
+                telegram_id TEXT PRIMARY KEY,
+                base_level INTEGER NOT NULL,
+                mining_cycle_started_at INTEGER NOT NULL,
+                mining_claim_ready INTEGER NOT NULL
+            );
+            CREATE TABLE miners(id TEXT PRIMARY KEY, income_per_hour REAL, power REAL);
+            CREATE TABLE miner_instances(telegram_id TEXT, miner_id TEXT, upgrade_level INTEGER);
+            INSERT INTO players VALUES('active',5,1000,0),('ready',2,1000,1);
+            INSERT INTO miners VALUES
+                ('pixel-miner-1',3,10),
+                ('pixel-miner-rare',18,25),
+                ('pixel-miner-epic',65,60),
+                ('pixel-miner-legendary',200,150),
+                ('pixel-miner-mythic',450,300);
+            INSERT INTO miner_instances VALUES
+                ('active','pixel-miner-1',2),
+                ('active','pixel-miner-mythic',5),
+                ('ready','pixel-miner-rare',0);
+        """)
+        db.executescript(MIGRATION)
+        active_rate = db.execute(
+            "SELECT mining_cycle_rate FROM players WHERE telegram_id='active'"
+        ).fetchone()[0]
+        ready_rate = db.execute(
+            "SELECT mining_cycle_rate FROM players WHERE telegram_id='ready'"
+        ).fetchone()[0]
+        # Old rate: ((3 + 2*1.5) + (450 + 5*1.5)) * 1.70 / 3600.
+        self.assertAlmostEqual(active_rate, 463.5 * 1.70 / 3600, places=9)
+        self.assertIsNone(ready_rate)
+        catalog = dict(db.execute("SELECT id,income_per_hour FROM miners"))
+        self.assertEqual(catalog["pixel-miner-1"], 7.2)
+        self.assertEqual(catalog["pixel-miner-mythic"], 458)
+
+    def test_miner_upgrade_payback_uses_active_mining_hours(self):
+        cost = upgrade_cost(500, 0)
+        incremental_hourly = 7.2 * 0.08
+        active_hours = cost / incremental_hourly
+        self.assertAlmostEqual(active_hours / 16, 5.4253472222, places=6)
+
+    def test_base_upgrade_payback_is_21_days_at_reference_activity(self):
+        cost = base_upgrade_cost(72, 1)
+        incremental_hourly = 72 * (BASE[2] - BASE[1])
+        active_hours = cost / incremental_hourly
+        self.assertAlmostEqual(active_hours / 16, 21.0069444444, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

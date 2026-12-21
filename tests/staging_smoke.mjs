@@ -30,7 +30,7 @@ assert.equal(health.database, "connected");
 assert.equal(health.catalogMiners, 5);
 assert.equal(health.testAuthConfigured, true, "Staging test secret must be bound");
 assert.equal(health.testKeyHeaderPresent, true, "Test key header must reach the Worker");
-assert.equal(health.testKeyHeaderMatches, true, "Test key header must match the secret binding");
+assert.equal(health.testKeyHeaderMatches, true, `Test key header must match secret binding: ${JSON.stringify(health)}`);
 assert.equal(health.testUserHeaderValid, true, "Synthetic test user ID must pass validation");
 
 let profile = await request("/api/me");

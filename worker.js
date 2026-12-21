@@ -419,15 +419,16 @@ export default{async fetch(req,env){
     await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
     const res=await env.DB.batch([
      env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND (SELECT quantity FROM inventory WHERE telegram_id=? AND miner_id=?)<?").bind(miner.price,nonce,id,miner.price,id,id,minerId,miner.max_per_player),
-     env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(id,minerId,id,nonce),
-     env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT ?,?,0 WHERE EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(id,minerId,id,nonce)
+     env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?) AND changes()>0").bind(id,minerId,id,nonce),
+     env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT ?,?,0 WHERE changes()>0").bind(id,minerId),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','coins',?,? WHERE changes()>0").bind(id,-miner.price,minerId),
+     env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=? AND changes()>0").bind(id)
     ]);
-    if(!res[0]?.meta?.changes||!res[1]?.meta?.changes||!res[2]?.meta?.changes)return json({error:"Недостаточно Coins, нет свободного слота или достигнут лимит майнера"},409);
-    await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','coins',?,?)").bind(id,-miner.price,minerId).run();
+    if(!res[0]?.meta?.changes||!res[1]?.meta?.changes||!res[2]?.meta?.changes||!res[3]?.meta?.changes)return json({error:"Недостаточно Coins, нет свободного слота или достигнут лимит майнера"},409);
     await recordReferralContribution(env,id,"miner-purchase:"+nonce,"miner_purchase",1);
     await recordSnapshotProgress(env,id,"miner-purchase:"+nonce,"miner_purchased",1,{miner_id:minerId,price:miner.price});
     // Auto-claim is unlocked only by its own lifetime Stars invoice.
-    await env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=?").bind(id).run();await recordXpEvents(env,id,30);
+    await recordXpEvents(env,id,30);
     return json(await player(env,u));
    }
    if(url.pathname==="/api/miner/sell"&&req.method==="POST"){
@@ -442,15 +443,15 @@ export default{async fetch(req,env){
     if(!ready){const rate=await miningRate(env,id),elapsed=Math.min(14400,Math.max(0,now-cycleStart)),accrued=elapsed*rate+remainder;earned=Math.floor(accrued);remainder=accrued-earned;cycleStart=now;cycleEnd=now+14400;}
     const refund=Math.floor(Number(owned.price)*0.25),nonce=crypto.randomUUID();
     const results=await env.DB.batch([
-     env.DB.prepare("UPDATE players SET purchase_nonce=? WHERE telegram_id=? AND EXISTS(SELECT 1 FROM miner_instances WHERE instance_id=? AND telegram_id=?)").bind(nonce,id,instanceId,id),
-     env.DB.prepare("DELETE FROM miner_instances WHERE instance_id=? AND telegram_id=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(instanceId,id,id,nonce),
-     env.DB.prepare("UPDATE inventory SET quantity=quantity-1,upgrade_level=CASE WHEN quantity=1 THEN 0 ELSE upgrade_level END WHERE telegram_id=? AND miner_id=? AND quantity>0 AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(id,owned.miner_id,id,nonce),
-     env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND purchase_nonce=?").bind(refund+earned,remainder,cycleStart,cycleEnd,id,nonce)
+     env.DB.prepare("UPDATE players SET purchase_nonce=? WHERE telegram_id=? AND EXISTS(SELECT 1 FROM miner_instances WHERE instance_id=? AND telegram_id=?) AND EXISTS(SELECT 1 FROM inventory WHERE telegram_id=? AND miner_id=? AND quantity>0)").bind(nonce,id,instanceId,id,id,owned.miner_id),
+     env.DB.prepare("DELETE FROM miner_instances WHERE instance_id=? AND telegram_id=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?) AND EXISTS(SELECT 1 FROM inventory WHERE telegram_id=? AND miner_id=? AND quantity>0) AND changes()>0").bind(instanceId,id,id,nonce,id,owned.miner_id),
+     env.DB.prepare("UPDATE inventory SET quantity=quantity-1,upgrade_level=CASE WHEN quantity=1 THEN 0 ELSE upgrade_level END WHERE telegram_id=? AND miner_id=? AND quantity>0 AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?) AND changes()>0").bind(id,owned.miner_id,id,nonce),
+     env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND purchase_nonce=? AND changes()>0").bind(refund+earned,remainder,cycleStart,cycleEnd,id,nonce),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'miner_sale','coins',?,? WHERE changes()>0").bind(id,refund,owned.miner_id+":instance-"+instanceId),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_settlement','coins',?,? WHERE changes()>0 AND ?>0").bind(id,earned,"sale:"+owned.miner_id,earned)
     ]);
-    if(!results[1]?.meta?.changes||!results[2]?.meta?.changes||!results[3]?.meta?.changes)return json({error:"Не удалось продать ферму. Обновите склад и попробуйте снова."},409);
-    await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'miner_sale','coins',?,?)").bind(id,refund,owned.miner_id+":instance-"+instanceId).run();
+    if(!results[1]?.meta?.changes||!results[2]?.meta?.changes||!results[3]?.meta?.changes||!results[4]?.meta?.changes)return json({error:"Не удалось продать ферму. Обновите склад и попробуйте снова."},409);
     await recordSnapshotProgress(env,id,"miner-sale:"+instanceId,"miner_sold",refund,{miner_id:owned.miner_id,upgrade_history_preserved:true});
-    if(earned>0)await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_settlement','coins',?,?)").bind(id,earned,"sale:"+owned.miner_id).run();
     const profile=await player(env,u);
     return json({...profile,sale:{miner_id:owned.miner_id,instance_id:instanceId,refund,earned}});
    }
@@ -478,14 +479,15 @@ export default{async fetch(req,env){
     if(Number(current.upgrade_level)>=5)return json({error:"У этого майнера максимальный уровень."},409);
     const cost=2500*(Number(current.upgrade_level)+1),next=Number(current.upgrade_level)+1;
     const res=await env.DB.batch([
-     env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=?").bind(cost,nonce,id,cost),
-     env.DB.prepare("UPDATE miner_instances SET upgrade_level=upgrade_level+1 WHERE instance_id=? AND telegram_id=? AND upgrade_level=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(instanceId,id,current.upgrade_level,id,nonce)
+     env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=? AND EXISTS(SELECT 1 FROM miner_instances WHERE instance_id=? AND telegram_id=? AND upgrade_level=?)").bind(cost,nonce,id,cost,instanceId,id,current.upgrade_level),
+     env.DB.prepare("UPDATE miner_instances SET upgrade_level=upgrade_level+1 WHERE instance_id=? AND telegram_id=? AND upgrade_level=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?) AND changes()>0").bind(instanceId,id,current.upgrade_level,id,nonce),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'upgrade','coins',?,? WHERE changes()>0").bind(id,-cost,current.miner_id+":instance-"+instanceId+":level-"+next),
+     env.DB.prepare("UPDATE players SET xp=xp+40 WHERE telegram_id=? AND changes()>0").bind(id)
     ]);
-    if(!res[0]?.meta?.changes||!res[1]?.meta?.changes)return json({error:"Недостаточно Coins или уровень майнера уже изменился."},409);
-    await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'upgrade','coins',?,?)").bind(id,-cost,current.miner_id+":instance-"+instanceId+":level-"+next).run();
+    if(!res[0]?.meta?.changes||!res[1]?.meta?.changes||!res[2]?.meta?.changes)return json({error:"Недостаточно Coins или уровень майнера уже изменился."},409);
     await recordReferralContribution(env,id,"miner-upgrade:"+instanceId+":"+next,"miner_upgrade",next);
     await recordSnapshotProgress(env,id,"miner-upgrade:"+instanceId+":"+next,"miner_upgraded",next,{instance_id:instanceId,miner_id:current.miner_id});
-    await env.DB.prepare("UPDATE players SET xp=xp+40 WHERE telegram_id=?").bind(id).run();await recordXpEvents(env,id,40);
+    await recordXpEvents(env,id,40);
     return json(await player(env,u));
    }
    if(url.pathname==="/api/upgrade"&&req.method==="POST")return json({error:"Выберите конкретный майнер в инвентаре для улучшения."},400);

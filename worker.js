@@ -11,6 +11,22 @@ async function miningRate(env,id){
  const r=await env.DB.prepare("SELECT COALESCE(SUM(COALESCE(m.income_per_hour,m.power*0.30)+mi.upgrade_level*1.5)/3600,0) rate FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id WHERE mi.telegram_id=?").bind(id).first();
  return Number(r?.rate||0);
 }
+async function settleMiningBeforeEquipmentChange(env,id){
+ const p=await env.DB.prepare("SELECT mining_cycle_started_at,mining_cycle_ends_at,mining_claim_ready,mining_remainder FROM players WHERE telegram_id=?").bind(String(id)).first();
+ if(!p||Number(p.mining_claim_ready)===1)return 0;
+ const now=Math.floor(Date.now()/1000),started=Number(p.mining_cycle_started_at||0),ends=Number(p.mining_cycle_ends_at||0);
+ if(!started||!ends||ends<=now)return 0;
+ const elapsed=Math.min(14400,Math.max(0,now-started));
+ const rate=await miningRate(env,String(id)),total=elapsed*rate+Number(p.mining_remainder||0);
+ const earned=Math.floor(total),remainder=total-earned;
+ const results=await env.DB.batch([
+  env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_updated_at=? WHERE telegram_id=? AND mining_claim_ready=0 AND mining_cycle_started_at=? AND mining_cycle_ends_at=? AND mining_cycle_ends_at>?").bind(earned,remainder,now,now+14400,now,String(id),started,ends,now),
+  env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_settlement','coins',?,'equipment_change:'||? WHERE changes()>0 AND ?>0").bind(String(id),earned,String(started),earned)
+ ]);
+ if(!results[0]?.meta?.changes)return 0;
+ if(earned>0)await recordSnapshotProgress(env,String(id),"mining-equipment-settlement:"+started+":"+now,"mining_settlement",earned,{elapsed_seconds:elapsed,rate_per_hour:rate});
+ return earned;
+}
 async function processMiningCycle(env,id){
  const p=await env.DB.prepare("SELECT mining_cycle_ends_at,mining_remainder,mining_claimable_coins,mining_claim_ready,auto_claim FROM players WHERE telegram_id=?").bind(id).first();
  const now=Math.floor(Date.now()/1000);
@@ -96,6 +112,7 @@ async function handleTelegramUpdate(req,env){
     await env.DB.prepare("UPDATE star_payments SET status='refunded',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=?").bind(charge,payload).run();
     return json({ok:true});
    }
+   await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
    await env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) VALUES(?,?,0)").bind(id,minerId).run();
    if(minerId==="pixel-miner-legendary"||minerId==="pixel-miner-mythic")await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
    await env.DB.batch([
@@ -350,7 +367,7 @@ export default{async fetch(req,env){
     const minerId=String(body.miner_id||"");
     const miner=await env.DB.prepare("SELECT id,price,max_per_player FROM miners WHERE id=?").bind(minerId).first();
     if(!miner)return json({error:"Неизвестный майнер"},400);
-    await player(env,u);const id=String(u.id),nonce=crypto.randomUUID();
+    await player(env,u);const id=String(u.id);await settleMiningBeforeEquipmentChange(env,id);const nonce=crypto.randomUUID();
     await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
     const res=await env.DB.batch([
      env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND (SELECT quantity FROM inventory WHERE telegram_id=? AND miner_id=?)<?").bind(miner.price,nonce,id,miner.price,id,id,minerId,miner.max_per_player),
@@ -407,7 +424,7 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/miner/upgrade"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
     const instanceId=Number(body.instance_id);if(!Number.isInteger(instanceId)||instanceId<=0)return json({error:"Не выбран майнер для улучшения."},400);
-    await player(env,u);const id=String(u.id),nonce=crypto.randomUUID();
+    await player(env,u);const id=String(u.id);await settleMiningBeforeEquipmentChange(env,id);const nonce=crypto.randomUUID();
     const current=await env.DB.prepare("SELECT mi.instance_id,mi.miner_id,mi.upgrade_level,m.name FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id WHERE mi.instance_id=? AND mi.telegram_id=?").bind(instanceId,id).first();
     if(!current)return json({error:"Этот майнер не найден на вашей ферме."},404);
     if(Number(current.upgrade_level)>=5)return json({error:"У этого майнера максимальный уровень."},409);

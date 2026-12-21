@@ -1,7 +1,7 @@
 # Economy test implementation
 
 **Branch:** `economy-test-implementation`  
-**Status:** isolated implementation deployed to a separate staging Worker; staging API smoke tests are being automated.  
+**Status:** isolated implementation deployed; core staging API smoke suite passed. Candidate economy is not approved for production.  
 **Production safety:** `main`, the production Worker, production D1, and player data are untouched.
 
 ## Candidate values implemented in this branch
@@ -57,25 +57,27 @@ Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - Wrangler config: `wrangler.staging.toml`; it binds only to the staging D1.
 - The staging Worker has no `BOT_TOKEN` secret and no Cron schedules. Telegram webhook requests are disabled there.
 - `ENVIRONMENT=staging` enables a synthetic test identity only when a short-lived secret-gated request header is present. The workflow generates the secret, stores it as a Worker secret, runs tests, and masks it from logs. Synthetic IDs are unique per workflow run; staging test accounts start with 100,000 test Coins.
-- Public health endpoint: `/__staging/health` (read-only counts only). The protected test endpoint advances a synthetic user's mining cycle for manual-claim tests.
+- Public health endpoint: `/__staging/health` (read-only counts only). Protected staging-only test operations cover cycle advancement, old-rate snapshot simulation, Auto-claim enablement without payment, cycle processing/state inspection, and user-scoped progress-outbox draining. These operations require the short-lived staging test secret and cannot run in production.
 - No production player, transaction, referral, Snapshot, Telegram payment, or secret data was copied to staging.
 
 ## Validation
 
-- A dedicated GitHub Actions workflow runs only syntax checks and tests. It does not run Wrangler or deploy.
+- Two separate GitHub Actions workflows are used: a validation-only workflow (syntax and regression tests, no deployment) and a staging workflow (deploys only `wrangler.staging.toml`, then runs secret-gated API tests).
 - Python regression tests cover catalog non-regression, multiplier levels, upgrade pricing, base pricing, mature-farm income, active-cycle protection, and UI/server contract.
 - Migration SQL was syntax-checked against a disposable in-memory SQLite schema with sample old-cycle data. The old effective rate was snapshotted before catalog updates, and claim-ready rows were left without an active-cycle snapshot.
 - The validation-only GitHub Actions run for commit `b48c3454a48912ddf78a77b3ea953631d1488f6a` completed successfully: Worker syntax, Mini App syntax, and all Python regression tests passed.
-- The staging API smoke test completed successfully on commit `b6353dcd172068499b7a63d967a42471ee86f0ed` (run `50850872709`). Verified: health/D1 binding, synthetic player creation, Coins purchase, miner upgrade, base upgrade, four-hour manual claim, and 30% sale refund. The synthetic test user ended with 99,884 test Coins and zero owned miner instances after sale.
+- The expanded staging API smoke suite passed on commit `92c2af473ccaf5fdcf1ac5fff5d2da299e166f3c`: validation run `50853463961` and staging deploy/test run `50853463912` both completed successfully. It verified health/D1 binding, synthetic player creation, Coins purchase, miner upgrade, base upgrade, active-cycle rate snapshot, manual claim at the old rate, 48-hour overdue-cycle cap, concurrent manual-claim idempotency, Auto-claim, concurrent Auto-claim idempotency, retry idempotency, progress outbox projection, Snapshot idempotency, referral projection guard, 30% sale refund, and miner-sale Snapshot projection. The test user ended with 99,954 test Coins and zero owned miner instances after sale.
 - The migration was additionally executed against an in-memory SQLite fixture with one active legacy cycle and one claim-ready player; the old hourly rate was preserved and the claim-ready row was not given an active-cycle snapshot.
 - A separate Cloudflare D1 staging database has been created. Its schema (35 application tables, 29 indexes, 2 triggers) and five-row miner catalog were copied from production structure/configuration only; no player or transaction data was copied. Migration `0003_economy_test.sql` was applied successfully, and the staging `d1_migrations` ledger records migrations 0001–0003 as applied to prevent accidental reapplication. Before the first API smoke test, staging verification showed 5 miners, 0 players, 0 transactions, 0 miner instances; the `mining_cycle_rate` column exists.
 - The staging Worker was deployed successfully by GitHub Actions and its Cloudflare configuration was verified: D1 binding points to the staging UUID, only staging vars are present, no production Telegram bot token is attached, and there are no Cron schedules. A temporary `STAGING_TEST_KEY` secret is generated for each CI smoke run and replaced on the next run.
+- The successful expanded run verified three mining claims and one Auto-claim transaction; concurrent Auto-claim processing created exactly one transaction, and a repeated processing retry did not credit again. The 48-hour overdue scenario credited only one four-hour reward. The active-cycle snapshot remained `0.0024192 Coins/second` after a temporary catalog-rate change and paid exactly 34 Coins for that cycle.
+- The user-scoped progress outbox drained without pending events. Snapshot history recorded three `mining_claimed` events and one `miner_sold` event, each exactly once. The no-inviter fixture produced no referral contribution records, as expected. Auto-claim was enabled only through a protected staging test control; no Telegram Stars payment was simulated or charged.
 
-## Release blockers
+## Remaining release blockers
 
-1. Create or designate a separate staging D1 database and bind it only to a staging Worker.
-2. Apply migration `0003_economy_test.sql` to that staging database once.
-3. Exercise purchase, sale, miner upgrade, base upgrade, manual claim, Auto-claim, and overdue-cycle scenarios.
-4. Verify balances, transaction counts, miner instance IDs, XP, referral history, and Snapshot records remain intact.
-5. Review inflation and Coin-sink assumptions.
-6. Obtain explicit approval before any production migration or deployment.
+1. Review and approve the candidate economy table, progression pacing, inflation model, and Coin-sink design. The 180-day model still produces multi-million Coin balances after farms mature; proposed cosmetic/utility sinks do not yet prove full inflation control.
+2. Add positive-path staging tests for direct and second-level referral contribution distribution and fixed future-token qualification rewards. Current smoke coverage verifies the no-inviter guard and outbox idempotency only.
+3. Test Telegram Stars invoice/webhook flows with a separate staging bot before approving payment-related changes. No production bot token or real Stars payment is used in this staging environment.
+4. Perform a real-device Mini App visual/interaction check (iPhone Telegram client), including RU/EN labels and income/payback displays.
+5. Prepare a production migration/rollback and pre/post data-integrity checklist. Preserve every existing account, balance, miner, transaction, referral record, and historical Snapshot input; do not reset or rewrite user progress.
+6. Obtain explicit approval before any production migration, production Worker deployment, or economy activation.

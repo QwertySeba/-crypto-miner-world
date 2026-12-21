@@ -8,7 +8,7 @@ on:
     paths:
       - 'worker.js'
       - 'public/app.js'
-      - 'migrations/0002_economy_test.sql'
+      - 'migrations/0003_economy_test.sql'
       - 'tests/test_economy_model.py'
       - '.github/workflows/economy-test.yml'
 

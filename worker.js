@@ -128,13 +128,18 @@ async function syncAchievements(env,id){
   {id:"games_10",title:"Аркадный ветеран",description:"Заверши 10 раундов Pixel Tap.",xp:75,coins:500,ok:(games.count||0)>=10},
   {id:"games_100",title:"Мастер реакции",description:"Заверши 100 раундов Pixel Tap.",xp:200,coins:1250,ok:(games.count||0)>=100}
  ];
- for(const a of defs){if(!a.ok)continue;const r=await env.DB.prepare("INSERT OR IGNORE INTO player_achievements(telegram_id,achievement_id,reward_xp,reward_coins) VALUES(?,?,?,?)").bind(id,a.id,a.xp,a.coins).run();if(r.meta?.changes){await env.DB.prepare("UPDATE players SET xp=xp+?,coins=coins+? WHERE telegram_id=?").bind(a.xp,a.coins,id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'achievement_reward','coins',?,?)").bind(id,a.coins,a.id).run();}}
+ for(const a of defs){if(!a.ok)continue;const r=await env.DB.prepare("INSERT OR IGNORE INTO player_achievements(telegram_id,achievement_id,reward_xp,reward_coins) VALUES(?,?,?,?)").bind(id,a.id,a.xp,a.coins).run();if(r.meta?.changes){await env.DB.prepare("UPDATE players SET xp=xp+?,coins=coins+? WHERE telegram_id=?").bind(a.xp,a.coins,id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'achievement_reward','coins',?,?)").bind(id,a.coins,a.id).run();await recordSnapshotProgress(env,id,"achievement:"+a.id,"achievement_unlocked",1,{achievement_id:a.id,reward_xp:a.xp,reward_coins:a.coins});}}
  return defs;
+}
+async function recordSnapshotProgress(env,id,eventKey,eventType,metricValue=1,metadata={}){
+ const key=String(eventKey),now=Math.floor(Date.now()/1000);
+ await env.DB.prepare("INSERT OR IGNORE INTO snapshot_progress_events(telegram_id,event_key,event_type,metric_value,occurred_at,source_table,source_id,metadata_json) VALUES(?,?,?,?,?,'worker',?,?)").bind(String(id),key,String(eventType),Number(metricValue)||0,now,key,JSON.stringify(metadata||{})).run();
 }
 async function updateSnapshotScore(env,id){
  const row=await env.DB.prepare("SELECT p.xp,p.base_level,COALESCE((SELECT COUNT(*) FROM player_achievements a WHERE a.telegram_id=p.telegram_id),0) achievements,COALESCE((SELECT COUNT(*) FROM game_sessions g WHERE g.telegram_id=p.telegram_id AND g.completed_at IS NOT NULL),0) games,COALESCE((SELECT SUM(CASE WHEN t.amount>0 THEN t.amount ELSE 0 END) FROM transactions t WHERE t.telegram_id=p.telegram_id AND t.asset='coins'),0) earned_coins,COALESCE((SELECT COUNT(*) FROM miner_instances m WHERE m.telegram_id=p.telegram_id),0) miners,COALESCE((SELECT SUM(upgrade_level) FROM miner_instances m WHERE m.telegram_id=p.telegram_id),0) upgrades,COALESCE((SELECT COUNT(*) FROM sponsor_task_claims s WHERE s.telegram_id=p.telegram_id AND s.status='approved'),0) sponsor_tasks,COALESCE((SELECT COUNT(*) FROM season_rewards sr WHERE sr.telegram_id=p.telegram_id),0) season_rewards,COALESCE((SELECT COUNT(*) FROM referral_profiles r WHERE r.referred_by=p.telegram_id),0) direct_referrals,COALESCE((SELECT COUNT(*) FROM future_token_referral_rewards fr WHERE fr.beneficiary_id=p.telegram_id AND fr.reward_role='inviter' AND fr.status='confirmed'),0) qualified_referrals FROM players p WHERE p.telegram_id=?").bind(String(id)).first();
  if(!row)return null;
- const components={xp:Number(row.xp||0),achievements:Number(row.achievements||0)*100,completedGames:Number(row.games||0)*10,earnedCoins:Math.floor(Number(row.earned_coins||0)/100),miners:Number(row.miners||0)*25,upgrades:Number(row.upgrades||0)*20,baseLevel:Math.max(0,Number(row.base_level||1)-1)*50,sponsorTasks:Number(row.sponsor_tasks||0)*30,seasonRewards:Number(row.season_rewards||0)*50,directReferrals:Number(row.direct_referrals||0)*20,qualifiedReferrals:Number(row.qualified_referrals||0)*100};
+ const history=await env.DB.prepare("SELECT COUNT(*) total,COUNT(DISTINCT event_type) types FROM snapshot_progress_events WHERE telegram_id=?").bind(String(id)).first();
+ const components={historyEvents:Number(history?.total||0)*2,historyTypes:Number(history?.types||0)*10,xp:Number(row.xp||0),achievements:Number(row.achievements||0)*100,completedGames:Number(row.games||0)*10,earnedCoins:Math.floor(Number(row.earned_coins||0)/100),miners:Number(row.miners||0)*25,upgrades:Number(row.upgrades||0)*20,baseLevel:Math.max(0,Number(row.base_level||1)-1)*50,sponsorTasks:Number(row.sponsor_tasks||0)*30,seasonRewards:Number(row.season_rewards||0)*50,directReferrals:Number(row.direct_referrals||0)*20,qualifiedReferrals:Number(row.qualified_referrals||0)*100};
  const score=Object.values(components).reduce((sum,value)=>sum+value,0),day=new Date().toISOString().slice(0,10),now=Math.floor(Date.now()/1000);
  await env.DB.prepare("INSERT INTO snapshot_score_history(telegram_id,snapshot_date,score,components_json,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(telegram_id,snapshot_date) DO UPDATE SET score=MAX(snapshot_score_history.score,excluded.score),components_json=excluded.components_json,updated_at=excluded.updated_at").bind(String(id),day,score,JSON.stringify(components),now).run();
  const best=await env.DB.prepare("SELECT MAX(score) best_score,MIN(snapshot_date) first_recorded,MAX(snapshot_date) last_recorded FROM snapshot_score_history WHERE telegram_id=?").bind(String(id)).first();
@@ -278,7 +283,7 @@ export default{async fetch(req,env){
     const reward=Number(p.mining_claimable_coins||0),now=Math.floor(Date.now()/1000);
     const upd=await env.DB.prepare("UPDATE players SET coins=coins+?,mining_claimable_coins=0,mining_claim_ready=0,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND mining_claim_ready=1").bind(reward,now,now+14400,id).run();
     if(!upd.meta?.changes)return json({error:"Награда уже была забрана."},409);
-    if(reward>0){await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_claim','coins',?,'4h_cycle')").bind(id,reward).run();await recordReferralContribution(env,id,"mining-claim:"+now,"mining_claim",reward,now);}
+    if(reward>0){await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_claim','coins',?,'4h_cycle')").bind(id,reward).run();await recordReferralContribution(env,id,"mining-claim:"+now,"mining_claim",reward,now);await recordSnapshotProgress(env,id,"mining-claim:"+now,"mining_claimed",reward,{cycle_start:now-14400});}
     return json(await player(env,u));
    }
    if(url.pathname==="/api/auto-claim/invoice"&&req.method==="POST"){
@@ -323,6 +328,7 @@ export default{async fetch(req,env){
     if(!res[0]?.meta?.changes||!res[1]?.meta?.changes||!res[2]?.meta?.changes)return json({error:"Недостаточно Coins, нет свободного слота или достигнут лимит майнера"},409);
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','coins',?,?)").bind(id,-miner.price,minerId).run();
     await recordReferralContribution(env,id,"miner-purchase:"+nonce,"miner_purchase",1);
+    await recordSnapshotProgress(env,id,"miner-purchase:"+nonce,"miner_purchased",1,{miner_id:minerId,price:miner.price});
     if(minerId==="pixel-miner-legendary"||minerId==="pixel-miner-mythic")await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
     await env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=?").bind(id).run();
     return json(await player(env,u));
@@ -362,6 +368,7 @@ export default{async fetch(req,env){
     ]);
     if(!res[0]?.meta?.changes||!res[1]?.meta?.changes)return json({error:"Недостаточно Coins или уровень базы уже изменился."},409);
     await recordReferralContribution(env,id,"base-upgrade:"+next,"base_upgrade",next);
+    await recordSnapshotProgress(env,id,"base-upgrade:"+next,"base_upgraded",next,{from_level:level,to_level:next,coins_spent:cost});
     return json(await player(env,u));
    }
    if(url.pathname==="/api/miner/upgrade"&&req.method==="POST"){
@@ -379,6 +386,7 @@ export default{async fetch(req,env){
     if(!res[0]?.meta?.changes||!res[1]?.meta?.changes)return json({error:"Недостаточно Coins или уровень майнера уже изменился."},409);
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'upgrade','coins',?,?)").bind(id,-cost,current.miner_id+":instance-"+instanceId+":level-"+next).run();
     await recordReferralContribution(env,id,"miner-upgrade:"+instanceId+":"+next,"miner_upgrade",next);
+    await recordSnapshotProgress(env,id,"miner-upgrade:"+instanceId+":"+next,"miner_upgraded",next,{instance_id:instanceId,miner_id:current.miner_id});
     await env.DB.prepare("UPDATE players SET xp=xp+40 WHERE telegram_id=?").bind(id).run();
     return json(await player(env,u));
    }
@@ -498,7 +506,7 @@ export default{async fetch(req,env){
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id) VALUES(?,?,?,?)").bind(String(u.id),"claim_rejected",taskId,telegramId).run();
      return json({success:true,status:"rejected"});
     }
-    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();
+    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();await recordSnapshotProgress(env,id,"sponsor-task:"+taskId,"sponsor_task_approved",rewardCoins,{task_id:taskId,reward_xp:rewardXp});
     if(!updated.meta?.changes)return json({error:"Заявка уже обработана."},409);
     try{
      const statements=[];
@@ -559,7 +567,7 @@ export default{async fetch(req,env){
     await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,id).run();
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'task_reward','coins',?,?)").bind(id,reward,task).run();
     await env.DB.prepare("UPDATE players SET xp=xp+10 WHERE telegram_id=?").bind(id).run();
-    await recordReferralContribution(env,id,"daily-task:"+day+":"+task,"daily_task:"+task,10);
+    await recordReferralContribution(env,id,"daily-task:"+day+":"+task,"daily_task:"+task,10);await recordSnapshotProgress(env,id,"daily-task:"+day+":"+task,"daily_task_claimed",reward,{task_id:task});
     return json({success:true,reward,task_id:task,profile:await player(env,u)});
    }
    if(url.pathname==="/api/game/start"&&req.method==="POST"){
@@ -584,7 +592,7 @@ export default{async fetch(req,env){
     if(!upd.meta?.changes)return json({error:"Раунд уже был засчитан"},409);
     if(reward>0){await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'game_reward','coins',?,?)").bind(id,reward,"pixel_tap").run()}
     await env.DB.prepare("UPDATE players SET xp=xp+? WHERE telegram_id=?").bind(Math.min(25,5+Math.floor(taps/5)),id).run();
-    await recordReferralContribution(env,id,"game-session:"+session,"pixel_tap",taps,now);
+    await recordReferralContribution(env,id,"game-session:"+session,"pixel_tap",taps,now);await recordSnapshotProgress(env,id,"game-session:"+session,"game_completed",taps,{reward,session_id:session});
     return json({success:true,score:taps,reward,profile:await player(env,u)});
    }
    return json({error:"Маршрут не найден"},404);

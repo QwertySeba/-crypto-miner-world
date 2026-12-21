@@ -1,7 +1,12 @@
 # Progress Event Outbox — rollout plan
 
-## Status
-Prepared only. This migration has **not** been applied to the production D1 database, and Worker processing code has **not** been switched to the outbox.
+## Status — 2026-12-21
+- Production D1 export completed before migration.
+- Additive migration applied successfully to the production D1 database.
+- Worker outbox consumer deployed and enabled with `PROGRESS_OUTBOX_ENABLED=1`.
+- Cloudflare confirms the existing minutely Cron trigger is configured.
+- The first pilot path is daily task claims. Other reward paths still use their existing direct projections and must be migrated in separate reviewed batches.
+- The outbox currently contains zero events; no user reward or progress history was changed by the migration itself.
 
 ## Goals
 - Persist progress events in the same D1 batch as the operation that grants Coins, XP, or equipment.
@@ -47,13 +52,13 @@ The outbox row must be inserted in the **same D1 batch** as the source operation
 The consumer must never mint Coins, XP, Stars, or equipment. It only projects an already committed event into history/leaderboard tables.
 
 ## Worker rollout sequence
-1. Deploy schema-independent helper/refactor code behind a disabled feature flag.
-2. Apply this D1 migration manually after backup and preflight.
-3. Verify table, columns, indexes, and baseline row counts.
-4. Enable outbox writes for one low-risk path first (daily XP), while preserving existing direct projections only until parity is verified.
-5. Verify exact one-to-one counts and source keys; then move mining claims, purchases/upgrades/sales, task rewards, achievements, and sponsor approvals in separate small batches.
-6. Enable bounded outbox draining on scheduled/background execution.
-7. Remove old direct projection calls only after every path is covered and parity checks pass.
+1. [Completed] Export production D1 and apply the additive migration.
+2. [Completed] Verify new columns, indexes, table and unchanged baseline business-data counts.
+3. [Completed] Deploy the bounded outbox consumer and enable the feature flag.
+4. [Completed] Route daily task claims through the outbox in the same D1 batch as the claim and rewards.
+5. [In progress] Observe the first real daily-task event and verify one-to-one delivery into XP, Snapshot and referral journals.
+6. Migrate daily XP, achievements, mining claims, purchases/upgrades/sales, and sponsor approvals in separate reviewed batches.
+7. Remove direct projection calls only after every path is covered and parity checks pass.
 
 ## Validation and rollback
 - Test duplicate enqueue: one row for the same telegram_id/event_key.

@@ -37,6 +37,8 @@ async function api(path,body){
 }
 async function refreshTasks(){try{const d=await api("/api/tasks");state.tasks=d.tasks||[];renderTasks()}catch(e){$("taskList").innerHTML='<div class="shop-empty">Не удалось загрузить задания.</div>'}}
 function renderTasks(){const icons={daily_login:"🎁",mining_setup:"⚡",pixel_tap:"🎮"};$("taskList").innerHTML=(state.tasks||[]).map(t=>'<article class="task-card"><div class="task-icon">'+(icons[t.id]||"◆")+'</div><div class="task-copy"><b>'+t.title+'</b><p>'+t.description+'</p><span class="task-reward">+'+t.reward+' 🪙</span></div>'+(t.done?'<span class="task-done">✓ ГОТОВО</span>':'<button class="task-claim" data-claim-task="'+t.id+'" '+(!t.available?"disabled":"")+'>'+(t.available?"ЗАБРАТЬ":"НЕ ВЫПОЛНЕНО")+'</button>')+'</article>').join("")||'<div class="shop-empty">Заданий пока нет.</div>'}
+async function refreshSocialTasks(){try{const d=await api("/api/social-tasks");state.socialTasks=d.tasks||[];renderSocialTasks()}catch(e){$("socialTaskList").innerHTML='<div class="shop-empty">Не удалось загрузить социальные задания.</div>'}}
+function renderSocialTasks(){const t=(state.socialTasks||[]).find(x=>x.id==="telegram_channel")||{done:false};$("socialTaskList").innerHTML='<article class="task-card"><div class="task-icon">✈️</div><div class="task-copy"><b>Подписка на Telegram</b><p>Подпишись на канал @crypto_miner_world и подтверди участие.</p><span class="task-reward">+100 🪙 · +25 XP</span></div>'+(t.done?'<span class="task-done">✓ ПОЛУЧЕНО</span>':'<button class="task-claim" data-social-claim="telegram_channel">ПРОВЕРИТЬ</button>')+'</article><article class="task-card"><div class="task-icon">𝕏</div><div class="task-copy"><b>Подписка на X</b><p>Подпишись на @cryptominerbot.</p><span class="task-reward">Награда появится после подключения проверки</span></div><a class="social-task-link" href="https://x.com/cryptominerbot" target="_blank" rel="noopener noreferrer">ОТКРЫТЬ X</a></article>}
 function escapeText(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function refreshLeaderboard(type=state.leaderboardType||"weekly"){
  state.leaderboardType=type;
@@ -56,6 +58,7 @@ async function refreshProfile(showNotice=false){
  if(showNotice)notice("Telegram подключён · пассивный майнинг работает · прогресс сохраняется.");
  render();
  await refreshTasks();
+ await refreshSocialTasks();
 }
 async function load(){
  if(!tg?.initData){notice("ДЕМО-РЕЖИМ: откройте игру через Telegram. Игровой прогресс доступен после авторизации.");render();return}
@@ -68,6 +71,7 @@ async function finishTapGame(){if(!tapSession)return;const id=tapSession;tapSess
 $("tapStart").addEventListener("click",async()=>{if(tapSession)return;$("tapStart").disabled=true;try{const d=await api("/api/game/start",{});tapSession=d.session_id;tapCount=0;tapEnds=Date.now()+10000;$("tapButton").disabled=false;$("tapStart").textContent="ИГРА ИДЁТ…";$("gameStatus").textContent="Быстро нажимай на кнопку TAP!";updateTapClock();tapClock=setInterval(updateTapClock,100)}catch(e){$("gameStatus").textContent=e.message;$("tapStart").disabled=false}});
 $("tapButton").addEventListener("click",()=>{if(!tapSession||Date.now()>tapEnds)return;tapCount=Math.min(100,tapCount+1);$("tapScore").textContent=tapCount;$("tapReward").textContent=Math.min(10,Math.floor(tapCount/10))+" 🪙"});
 $("taskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-claim-task]");if(!btn)return;btn.disabled=true;try{const d=await api("/api/tasks/claim",{task_id:btn.dataset.claimTask});notice("Задание выполнено: +"+d.reward+" Coins!");await refreshProfile();}catch(e){notice("Не удалось получить награду: "+e.message)}finally{await refreshTasks()}});
+$("socialTaskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-social-claim]");if(!btn||btn.disabled)return;btn.disabled=true;btn.textContent="ПРОВЕРЯЕМ…";try{const d=await api("/api/social-tasks",{task_id:btn.dataset.socialClaim});notice("Подписка подтверждена: +"+d.reward+" Coins и +"+d.xp+" XP!");await refreshProfile();}catch(e){notice("Награда не начислена: "+e.message)}finally{await refreshSocialTasks()}});
 $("upgradeBtn").addEventListener("click",async()=>{if(state.upgradeBusy||!state.authenticated||state.owned<1||state.upgradeLevel>=5||state.coins<state.nextUpgradeCost)return;state.upgradeBusy=true;render();try{const d=await api("/api/upgrade",{});state={...state,...d,authenticated:true};notice("Улучшение установлено! Мощность майнеров увеличена.")}catch(e){notice("Не удалось улучшить оборудование: "+e.message)}finally{state.upgradeBusy=false;render()}});
 for(let i=0;i<3;i++)$("slot"+i).addEventListener("click",()=>notice(i<(state.owned||0)?"В этом слоте установлен PIXEL MINER I · 10 TH/s":"Пустой слот. Приобретите майнер в магазине."));
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{

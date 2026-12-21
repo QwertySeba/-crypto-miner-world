@@ -22,12 +22,16 @@ async function request(path, method = "GET", body) {
   return data;
 }
 
-const healthResponse = await fetch(new URL("/__staging/health", base));
+const healthResponse = await fetch(new URL("/__staging/health", base), { headers: { "X-Staging-Test-Key": key, "X-Staging-Test-User": testUserId } });
 assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
 const health = await healthResponse.json();
 assert.equal(health.environment, "staging");
 assert.equal(health.database, "connected");
 assert.equal(health.catalogMiners, 5);
+assert.equal(health.testAuthConfigured, true, "Staging test secret must be bound");
+assert.equal(health.testKeyHeaderPresent, true, "Test key header must reach the Worker");
+assert.equal(health.testKeyHeaderMatches, true, "Test key header must match the secret binding");
+assert.equal(health.testUserHeaderValid, true, "Synthetic test user ID must pass validation");
 
 let profile = await request("/api/me");
 assert.equal(Number(profile.coins), 100000, "Staging-only test account should start with 100,000 test Coins");

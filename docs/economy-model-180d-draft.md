@@ -243,6 +243,34 @@ At the candidate mature-farm rate of 11,776.6645 Coins/hour and the medium 16h/d
 - Combined one-time spend: approximately 1,733,562 Coins.
 - This is about 9.2 days of medium-activity output, not enough to absorb the 180-day modeled surplus by itself.
 
+### 8.7 Sink sensitivity — medium-activity stress test
+
+Reference mature-farm output is 188,427 Coins/day at 16 active hours/day, so `D = 188,427 Coins`. The modeled medium-activity account reaches the mature 10×Aether-L5 farm around day 63. The table below assumes that, after maturity, the player buys the full 9.2×D one-time technology/infrastructure package and then buys one optional seasonal cosmetic package at each of four 30-day windows (days 90, 120, 150, 180).
+
+| Optional seasonal package per 30-day window | One-time + seasonal spend | Approx. day-180 balance |
+|---|---:|---:|
+| None | 1.73m | 20.54m |
+| 5×D | 5.50m | 16.77m |
+| 10×D | 9.27m | 13.00m |
+| 15×D | 13.04m | 9.23m |
+| 20×D | 16.81m | 5.46m |
+
+This is a sink-capacity stress test, not a user-behavior forecast. It assumes every optional package is purchased and affordable, and that purchases do not delay the farm's progression or reduce future mining output. Actual voluntary uptake will be lower or uneven. At 16h/day, even 5×D equals five days of medium-activity mining output every month; 20×D equals twenty days. These prices are therefore collector-tier ceilings, not recommended mandatory costs. The analysis confirms that cosmetic sinks cannot be assumed to eliminate inflation.
+
+### 8.8 Upgrade-cost sensitivity — retention trade-off
+
+A separate daily reinvestment simulation tested higher upgrade prices while keeping the candidate +8% income multiplier per level and all other parameters unchanged.
+
+| L0→L5 total upgrade cost | Cost schedule as % of base price | Medium activity: mature farm day | Medium day-180 balance |
+|---|---|---:|---:|
+| 100% (current candidate) | 10 / 15 / 20 / 25 / 30% | 61 | ~22.49m |
+| 150% | 15 / 22.5 / 30 / 37.5 / 45% | 68 | ~21.16m |
+| 200% | 20 / 30 / 40 / 50 / 60% | 74 | ~20.04m |
+| 300% | 30 / 45 / 60 / 75 / 90% | 82 | ~18.65m |
+| 400% | 40 / 60 / 80 / 100 / 120% | 87 | ~17.67m |
+
+Higher upgrade costs slow progression but only moderately reduce the medium-activity day-180 balance. At 8h/day, the 200% schedule delays a mature farm to roughly day 152; the 300% schedule does not reach the modeled mature farm within 180 days. This is a material retention cost for casual players. Do not raise upgrade costs solely to force Coin burns. Keep the 100% candidate as the balanced baseline until real cohort telemetry supports a change; treat 150–200% as sensitivity cases, not an approved economy.
+
 ### 8.7 Required telemetry before balancing further
 
 Track daily, without storing unnecessary personal data:

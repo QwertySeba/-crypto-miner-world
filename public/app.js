@@ -78,39 +78,15 @@ function renderMiningPanel(){
  const auto=$("autoClaimBtn");if(auto){auto.hidden=!!state.autoClaim;auto.disabled=!state.authenticated}
  const autoState=$("autoClaimState");if(autoState)autoState.textContent=state.autoClaim?(currentLanguage==="en"?"AUTO-CLAIM ACTIVE · LIFETIME":"АВТОСБОР АКТИВЕН · НАВСЕГДА"):(currentLanguage==="en"?"Unlock forever · 250 Telegram Stars":"Разблокировать навсегда · 250 Telegram Stars");
 }
-function renderKoalaPlay(){
- const k=state.koala||{energy:1000,energyMax:1000,energyUpdatedAt:Math.floor(Date.now()/1000),totalTaps:0};
- const max=Math.max(1,Number(k.energyMax||1000)),stamp=Number(k.energyUpdatedAt||Math.floor(Date.now()/1000));
- const elapsed=Math.max(0,Math.floor((Date.now()/1000-stamp)/30));
- const energy=Math.min(max,Number(k.energy||0)+elapsed),pct=Math.max(0,Math.min(100,energy/max*100));
- $("koalaEnergyValue").textContent=energy.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU");
- $("koalaEnergyBar").style.width=pct+"%";
- $("koalaEnergyPercent").textContent=Math.floor(pct)+"%";
- $("koalaTotalTaps").textContent=Number(k.totalTaps||0).toLocaleString(currentLanguage==="en"?"en-US":"ru-RU");
- $("koalaEnergyHint").textContent=energy>=max?(currentLanguage==="en"?"Energy fully restored":"Энергия полностью восстановлена"):(currentLanguage==="en"?"1 energy every 30 seconds":"+1 энергия каждые 30 секунд");
- $("koalaEnergyLabel").textContent=currentLanguage==="en"?"KOALA ENERGY":"ЭНЕРГИЯ КОАЛЫ";
- $("koalaPlayTitle").innerHTML=currentLanguage==="en"?"Play with <em>your koala</em>":"Поиграй с <em>коалой</em>";
- $("koalaPlaySubtitle").textContent=currentLanguage==="en"?"Every tap earns Coins and helps your hero level up.":"Каждое нажатие приносит Coins и приближает новый уровень.";
- $("koalaTapLabel").textContent=currentLanguage==="en"?"TAP YOUR KOALA":"ПОГЛАДИТЬ КОАЛУ";
- $("koalaTapReward").textContent=currentLanguage==="en"?"+1 COIN · +1 XP EVERY 5 TAPS":"+1 COIN · +1 XP ЗА КАЖДЫЕ 5 НАЖАТИЙ";
- $("koalaTotalLabel").textContent=currentLanguage==="en"?"TOTAL TAPS":"ВСЕГО НАЖАТИЙ";
- $("koalaTapButton").disabled=!state.authenticated||energy<=0||koalaBusy;
-}
 function render(){
  renderBaseUpgrade();
  const baseLabel=$("baseLevelLabel");if(baseLabel)baseLabel.textContent=(currentLanguage==="en"?"YOUR BASE · LEVEL ":"ВАША БАЗА · УРОВЕНЬ ")+Number(state.base?.level||1);
  $("coins").textContent=accruedBalance().toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});$("gems").textContent=state.gems??0;$("playerLevel").textContent=String((state.progression||{}).level||1).padStart(2,"0");$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 10";$("rackCount").textContent=(state.owned||0)+"/10";$("earning").textContent=Number(state.ratePerHour||0).toFixed(2);
  renderMiningPanel();
- const kp=state.progression||{},kLevel=Number(kp.level||1),kXp=Number(kp.currentLevelXp||0),kNext=Number(kp.nextLevelXp||100),kPct=Math.max(0,Math.min(100,Number(kp.progress||0)));
- $("koalaLevel").textContent=String(kLevel).padStart(2,"0");
- $("koalaXpBar").style.width=kPct+"%";
- $("koalaXpText").textContent=kXp.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU")+" / "+kNext.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU")+" XP";
- $("koalaXpHint").textContent=kLevel>=100?(currentLanguage==="en"?"MAX LEVEL":"МАКС. УРОВЕНЬ"):(currentLanguage==="en"?"Next: "+Number(kp.remaining||0).toLocaleString("en-US")+" XP":"До следующего уровня: "+Number(kp.remaining||0).toLocaleString("ru-RU")+" XP");
- $("koalaGreeting").textContent=currentLanguage==="en"?"YOUR ADVENTURE STARTS HERE":"ТВОЁ ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ";
- $("koalaSubline").textContent=currentLanguage==="en"?"Grow your hero, collect gear and discover new worlds.":"Развивай героя, собирай экипировку и открывай новые миры.";
- $("koalaLevelLabel").textContent=currentLanguage==="en"?"KOALA LEVEL":"УРОВЕНЬ КОАЛЫ";
- renderKoalaPlay();
- $("koalaAdventureBtn").innerHTML=(currentLanguage==="en"?"PLAY WITH KOALA":"ИГРАТЬ С КОАЛОЙ")+" <span>→</span>";
+ const kp=state.progression||{},mLevel=Number(kp.level||1),mXp=Number(kp.currentLevelXp||0),mNext=Number(kp.nextLevelXp||100),mPct=Math.max(0,Math.min(100,Number(kp.progress||0)));
+ $("minerLevel").textContent=String(mLevel).padStart(2,"0");$("minerXpBar").style.width=mPct+"%";
+ $("minerXpText").textContent=mXp.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU")+" / "+mNext.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU")+" XP";
+ $("minerXpHint").textContent=mLevel>=100?(currentLanguage==="en"?"MAX LEVEL":"МАКС. УРОВЕНЬ"):(currentLanguage==="en"?"Next: "+Number(kp.remaining||0).toLocaleString("en-US")+" XP":"До следующего уровня: "+Number(kp.remaining||0).toLocaleString("ru-RU")+" XP");
  $("inventoryOwned").textContent=state.owned||0;$("inventoryPower").textContent=(state.power||0)+" TH/s";
  renderPlayerProfile();
  const list=state.miners||[];
@@ -214,10 +190,6 @@ $("shopGrid").addEventListener("click",async ev=>{const btn=ev.target.closest("[
 $("shopGrid").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-buy-miner-stars]");if(!btn||btn.disabled)return;const id=btn.dataset.buyMinerStars,m=(state.miners||[]).find(x=>x.id===id);if(!m||!state.authenticated)return;btn.disabled=true;try{const d=await api("/api/miner/invoice",{miner_id:id});if(!tg?.openInvoice)throw Error("Открой игру через Telegram для оплаты Stars.");tg.openInvoice(d.invoiceUrl,status=>{if(status==="paid"){notice("Платёж принят. Проверяем покупку майнера…");setTimeout(()=>refreshProfile().catch(e=>notice(e.message)),1800)}else if(status==="failed")notice("Оплата не завершена. Попробуй ещё раз.")})}catch(e){notice("Не удалось открыть оплату: "+e.message)}finally{btn.disabled=false}});
 $("miningClaimBtn")?.addEventListener("click",async()=>{const b=$("miningClaimBtn");b.disabled=true;try{const d=await api("/api/mining/claim",{});state={...state,...d,authenticated:true};notice("Награда за майнинг получена!");render()}catch(e){notice(e.message)}finally{b.disabled=false;render()}});
 $("autoClaimBtn")?.addEventListener("click",async()=>{const b=$("autoClaimBtn");b.disabled=true;try{const d=await api("/api/auto-claim/invoice",{});if(d.alreadyEnabled){await refreshProfile();return}if(!tg?.openInvoice)throw Error("Открой игру через Telegram, чтобы оплатить Stars.");tg.openInvoice(d.invoiceUrl,status=>{if(status==="paid"){notice("Платёж получен. Активируем Auto-claim…");setTimeout(()=>refreshProfile().catch(e=>notice(e.message)),1500)}else if(status==="failed")notice("Платёж не завершён. Попробуйте ещё раз.")})}catch(e){notice("Не удалось открыть оплату: "+e.message)}finally{b.disabled=false}});
-let tapSession=null,tapCount=0,tapEnds=0,tapClock=null;
-function updateTapClock(){const left=Math.max(0,(tapEnds-Date.now())/1000);$("tapTime").textContent=left.toFixed(1);$("tapScore").textContent=tapCount;$("tapReward").textContent=Math.min(100,Math.floor(tapCount/10)*10)+" ◈";if(left<=0&&tapSession)finishTapGame()}
-function showPixelTapError(error,phase){const message=String(error?.message||"");const limited=/HTTP\\s*429|закончились 3 попытки/i.test(message);const status=$("gameStatus"),button=$("tapStart");status.classList.toggle("game-status-limit",limited);if(limited){status.textContent=currentLanguage==="en"?"Daily attempts completed. New attempts will be available tomorrow.":"На сегодня все попытки использованы. Новые попытки появятся завтра.";button.disabled=true;button.dataset.dailyLimit="1";button.textContent=currentLanguage==="en"?"BACK TOMORROW":"ДО ЗАВТРА";}else{status.textContent=currentLanguage==="en"?(phase==="finish"?"This round could not be saved. Please try again later.":"Could not start the round. Please try again."):(phase==="finish"?"Не удалось сохранить раунд. Попробуй позже.":"Не удалось запустить раунд. Попробуй ещё раз.");}}
-async function finishTapGame(){if(!tapSession)return;const id=tapSession;tapSession=null;clearInterval(tapClock);$("tapButton").disabled=true;$("tapStart").disabled=true;try{const d=await api("/api/game/finish",{session_id:id,taps:tapCount});$("gameStatus").textContent="Раунд завершён: "+tapCount+" нажатий · получено "+d.reward+" Coins. Задание можно забрать внизу.";notice("Pixel Tap: +"+d.reward+" Coins!");await refreshProfile();}catch(e){showPixelTapError(e,"finish")}finally{if(!$("tapStart").dataset.dailyLimit){$("tapStart").disabled=false;$("tapStart").textContent="ИГРАТЬ ЕЩЁ"}await refreshTasks()}}
 $("taskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-claim-task]");if(!btn)return;btn.disabled=true;try{const d=await api("/api/tasks/claim",{task_id:btn.dataset.claimTask});notice("Задание выполнено: +"+d.reward+" Coins!");await refreshProfile();}catch(e){notice("Не удалось получить награду: "+e.message)}finally{await refreshTasks()}});
 $("socialTaskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-social-claim]");if(!btn||btn.disabled)return;btn.disabled=true;btn.textContent="ПРОВЕРЯЕМ…";try{const d=await api("/api/social-tasks",{task_id:btn.dataset.socialClaim});notice("Подписка подтверждена: +"+d.reward+" Coins и +"+d.xp+" XP!");await refreshProfile();}catch(e){notice("Награда не начислена: "+e.message)}finally{await refreshSocialTasks()}});
 document.addEventListener("submit",async ev=>{if(ev.target.id!=="sponsorCreateForm")return;ev.preventDefault();const f=ev.target,fd=new FormData(f),body=Object.fromEntries(fd.entries());body.reward_coins=Number(body.reward_coins||0);body.reward_xp=Number(body.reward_xp||0);body.max_claims=body.max_claims?Number(body.max_claims):null;try{const d=await api("/api/admin/sponsor-tasks",body);notice("Задание создано: "+d.task_id);f.reset();f.elements.reward_coins.value=100;f.elements.reward_xp.value=25;await refreshSponsorTasks();await loadSponsorAdminData()}catch(e){notice("Не удалось создать задание: "+e.message)}});
@@ -227,44 +199,13 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-de
 document.addEventListener("click",async ev=>{if(ev.target.id==="sponsorAdminRefresh")await loadSponsorAdminData()});
 $("sponsorTaskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-sponsor-claim]");if(!btn||btn.disabled)return;btn.disabled=true;btn.textContent="ОТПРАВЛЯЕМ…";try{const d=await api("/api/sponsor-tasks",{task_id:btn.dataset.sponsorClaim});notice(d.status==="pending"?"Задание отправлено на проверку.":"Задание подтверждено: награда начислена!");await refreshProfile()}catch(e){notice("Не удалось выполнить задание: "+e.message)}finally{await refreshSponsorTasks()}});
 for(let i=0;i<10;i++)$("slot"+i)?.addEventListener("click",()=>{const all=(state.miners||[]).flatMap(m=>(m.instances||[]).map(x=>({m,x})));const found=all[i];notice(found?found.m.name+" · "+(Number(found.m.power)+Number(found.x.upgrade_level||0)*5)+" TH/s · уровень "+found.x.upgrade_level+"/5":"Пустой слот. Приобретите майнер в магазине.")});
-$("koalaAdventureBtn")?.addEventListener("click",()=>{const target=$(".koala-play-card");target?.scrollIntoView({behavior:"smooth",block:"center"});setTimeout(()=>{$("koalaTapButton")?.focus({preventScroll:true})},350)});
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{
  const tab=btn.dataset.tab;if(tab==="rating"&&state.authenticated){refreshLeaderboard(state.leaderboardType||"weekly");refreshSeason();refreshReferrals()}document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
 }));
 $("referralShare").addEventListener("click",()=>{const link=state.referrals?.inviteLink;if(!link)return notice("Ссылка ещё загружается.");const share="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent("Присоединяйся к Crypto Miner World! Развивай ферму и соревнуйся со мной.");if(tg?.openTelegramLink)tg.openTelegramLink(share);else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link).then(()=>notice("Реферальная ссылка скопирована!")).catch(()=>notice(link));else notice(link)});
 document.querySelectorAll("[data-leaderboard-type]").forEach(btn=>btn.addEventListener("click",()=>refreshLeaderboard(btn.dataset.leaderboardType)));
 
-let koalaPendingTaps=0,koalaBusy=false,koalaFlushTimer=null;
-async function flushKoalaTaps(){
- if(koalaBusy||!koalaPendingTaps||!state.authenticated)return;
- const count=Math.min(20,koalaPendingTaps);koalaPendingTaps-=count;koalaBusy=true;renderKoalaPlay();
- try{
-  const d=await api("/api/koala/tap",{taps:count});
-  state.koala=d.koala;state.coins=d.coins;state.progression=d.progression;
-  render();$("koalaTapFeedback").textContent=(currentLanguage==="en"?"+"+d.coinsEarned+" Coins · +"+d.xpEarned+" XP":"+"+d.coinsEarned+" Coins · +"+d.xpEarned+" XP");
- }catch(e){
-  $("koalaTapFeedback").textContent=e.message.includes("энерг")||e.message.includes("Energy")?(currentLanguage==="en"?"Energy is empty. It restores automatically.":"Энергия закончилась. Она восстановится автоматически."):(currentLanguage==="en"?"Tap was not counted. Try again.":"Нажатие не засчитано. Попробуй ещё раз.");
-  if(e.message.includes("энерг")||e.message.includes("Energy"))koalaPendingTaps=0;
- }finally{koalaBusy=false;renderKoalaPlay();if(koalaPendingTaps)flushKoalaTaps()}
-}
-$("koalaTapButton").addEventListener("pointerdown",ev=>{
- ev.preventDefault();if(!state.authenticated||koalaBusy)return;
- const k=state.koala||{};const elapsed=Math.max(0,Math.floor((Date.now()/1000-Number(k.energyUpdatedAt||Date.now()/1000))/30));
- if(Number(k.energy||0)+elapsed<=0)return;
- koalaPendingTaps=Math.min(100,koalaPendingTaps+1);
- $("koalaTapFeedback").textContent=currentLanguage==="en"?"Tap registered…":"Нажатие принято…";
- if(!koalaFlushTimer)koalaFlushTimer=setTimeout(()=>{koalaFlushTimer=null;flushKoalaTaps()},300);
-});
-let bossState=null,bossPendingTaps=0,bossBusy=false,bossFlushTimer=null;
-const bossNames=["Кристальный страж","Пожиратель пустоты","Повелитель плазмы","Титан хаоса","Древний разрушитель","Король бездны"];
-const bn=n=>Math.floor(Number(n)||0).toLocaleString("ru-RU");
-function renderBossBattle(){if(!bossState)return;const s=bossState,l=s.bossLevel,h=s.bossHp,m=s.bossMaxHp,put=(id,v)=>$(id).textContent=v;put("bossStage","БОСС №"+l);put("bossLevel","LVL "+l);put("bossName",bossNames[(l-1)%bossNames.length]);put("bossSubtitle",l%5===0?"ЭЛИТНЫЙ ПРОТИВНИК · ОСОБАЯ НАГРАДА":"Страж арены · Победи его, чтобы двигаться дальше");put("bossRank",l%5===0?"ЭЛИТНЫЙ":"УРОВЕНЬ "+l);put("bossHpText",bn(h)+" / "+bn(m));$("bossHpBar").style.width=Math.max(0,h/m*100)+"%";put("bossDamage",bn(s.tapPower));put("bossCrit",Math.round(s.critChance*100)+"%");put("bossCoins",bn(s.coins));put("bossAttackLevel","УРОВЕНЬ "+s.attackLevel);put("bossCritLevel","УРОВЕНЬ "+s.critLevel);put("bossAutoLevel","УРОВЕНЬ "+s.autoLevel+" · "+s.autoDps+" DPS");put("bossDefeated",bn(s.defeated));put("bossTotalDamage",bn(s.totalDamage));for(const [id,cost,label,cap] of [["Attack",s.attackCost,"+1 · "+bn(s.attackCost)+" ◈",s.attackLevel>=100],["Crit",s.critCost,"+1.5% · "+bn(s.critCost)+" ◈",s.critChance>=.5],["Auto",s.autoCost,"+1 DPS · "+bn(s.autoCost)+" ◈",s.autoLevel>=100]]){const b=$("boss"+id+"Buy");b.textContent=cap?"МАКСИМУМ":label;b.disabled=cap||s.coins<cost||bossBusy}}
-async function loadBossBattle(){try{bossState=await api("/api/boss/state");renderBossBattle();$("bossFeedback").textContent="Арена готова. Победи босса и забери награду."}catch(e){$("bossFeedback").textContent="Не удалось загрузить арену. Попробуй обновить приложение."}}
-async function flushBossTaps(){if(bossBusy||!bossPendingTaps||!bossState)return;const n=Math.min(20,bossPendingTaps);bossPendingTaps-=n;bossBusy=true;try{const d=await api("/api/boss/tap",{taps:n});bossState=d.state;renderBossBattle();$("bossFeedback").textContent=d.killed?"БОСС ПОВЕРЖЕН! +"+d.reward+" COINS · +"+d.xp+" XP":"Нанесено "+bn(d.damage)+" урона"+(d.critHits?" · критических ударов: "+d.critHits:"");if(d.killed)refreshProfile().catch(()=>{})}catch(e){$("bossFeedback").textContent="Удар не прошёл. Нажми ещё раз."}finally{bossBusy=false;if(bossPendingTaps)flushBossTaps()}}
-$("bossTapButton").addEventListener("pointerdown",e=>{e.preventDefault();if(!bossState)return;bossPendingTaps=Math.min(100,bossPendingTaps+1);const f=$("bossHitFlash");f.classList.remove("hit");void f.offsetWidth;f.classList.add("hit");if(!bossFlushTimer)bossFlushTimer=setTimeout(()=>{bossFlushTimer=null;flushBossTaps()},350)});
-document.querySelectorAll("[data-boss-upgrade]").forEach(b=>b.addEventListener("click",async()=>{if(bossBusy||!bossState)return;bossBusy=true;renderBossBattle();try{bossState=await api("/api/boss/upgrade",{upgrade:b.dataset.bossUpgrade});renderBossBattle();$("bossFeedback").textContent="Улучшение приобретено. Сила растёт!";refreshProfile().catch(()=>{})}catch(e){$("bossFeedback").textContent=e.message.includes("Coins")?"Недостаточно Coins для улучшения.":"Не удалось купить улучшение."}finally{bossBusy=false;renderBossBattle()}}));
-setInterval(()=>{if(!bossState||!bossState.autoDps||document.hidden)return;api("/api/boss/auto",{}).then(d=>{bossState=d.state;renderBossBattle();if(d.killed){$("bossFeedback").textContent="Автоудар победил босса! +"+d.reward+" Coins";refreshProfile().catch(()=>{})}}).catch(()=>{})},5000);
-render();load();loadBossBattle();
+render();load();
 setInterval(()=>{if(state.authenticated)refreshProfile().catch(e=>notice("Не удалось обновить майнинг: "+e.message))},60000);
 setInterval(()=>{if(state.authenticated)renderMiningPanel();updateSeasonCountdown()},1000);
-setInterval(()=>{if(state.authenticated)renderKoalaPlay()},1000);
+

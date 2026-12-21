@@ -5,7 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKER = (ROOT / "worker.js").read_text()
 APP = (ROOT / "public" / "app.js").read_text()
-MIGRATION = (ROOT / "migrations" / "0002_economy_test.sql").read_text()
+MIGRATION = (ROOT / "migrations" / "0003_economy_test.sql").read_text()
 
 INCOMES = [7.2, 23, 71, 202, 458]
 PRICES = [500, 2500, 8000, 22000, 45000]

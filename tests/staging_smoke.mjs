@@ -149,12 +149,17 @@ assert.equal(Number(sold.sale.refund), 150, "Pixel sale should refund 30% of its
 const finalProfile = await request("/api/me");
 assert.equal(finalProfile.miners.find((miner) => miner.id === "pixel-miner-1").instances.length, 0);
 assert.ok(Number(finalProfile.coins) > 0);
+const finalProjection = await request("/__staging/test/drain-outbox", "POST", {});
+assert.equal(Number(finalProjection.outboxPending), 0, "Sale progress event must also be projected");
+assert.equal(Number(finalProjection.snapshotMinerSales), 1, "Snapshot must record the miner sale exactly once");
+assert.equal(Number(finalProjection.snapshotMiningClaims), 3, "All three successful mining claims must remain in Snapshot history");
+console.log("PASS miner sale Snapshot projection");
 
 console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

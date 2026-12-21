@@ -429,11 +429,12 @@ export default{async fetch(req,env){
    const [outbox,snapshot,xp,seasonXp,referrals]=await Promise.all([
     env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN status='processed' THEN 1 ELSE 0 END) processed,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) pending FROM progress_event_outbox WHERE telegram_id=?").bind(id).first(),
     env.DB.prepare("SELECT COUNT(*) total FROM snapshot_progress_events WHERE telegram_id=? AND event_type='mining_claimed'").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) total FROM snapshot_progress_events WHERE telegram_id=? AND event_type='miner_sold'").bind(id).first(),
     env.DB.prepare("SELECT COUNT(*) total FROM xp_events WHERE telegram_id=?").bind(id).first(),
     env.DB.prepare("SELECT COUNT(*) total FROM season_xp_events WHERE telegram_id=?").bind(id).first(),
     env.DB.prepare("SELECT COUNT(*) total FROM referral_contribution_events WHERE contributor_id=?").bind(id).first()
    ]);
-   return json({drained:Number(drained?.processed||0),outboxTotal:Number(outbox?.total||0),outboxProcessed:Number(outbox?.processed||0),outboxPending:Number(outbox?.pending||0),snapshotMiningClaims:Number(snapshot?.total||0),xpEvents:Number(xp?.total||0),seasonXpEvents:Number(seasonXp?.total||0),referralContributions:Number(referrals?.total||0)});
+   return json({drained:Number(drained?.processed||0),outboxTotal:Number(outbox?.total||0),outboxProcessed:Number(outbox?.processed||0),outboxPending:Number(outbox?.pending||0),snapshotMiningClaims:Number(snapshot?.total||0),snapshotMinerSales:Number(arguments[0]||0),xpEvents:Number(xp?.total||0),seasonXpEvents:Number(seasonXp?.total||0),referralContributions:Number(referrals?.total||0)});
   }
   if(url.pathname==="/__staging/test/snapshot-cycle"){
    const miner=await env.DB.prepare("SELECT income_per_hour FROM miners WHERE id='pixel-miner-1'").first();

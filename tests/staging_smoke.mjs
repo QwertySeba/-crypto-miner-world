@@ -22,13 +22,21 @@ async function request(path, method = "GET", body) {
   return data;
 }
 
-const healthResponse = await fetch(new URL("/__staging/health", base), { headers: { "X-Staging-Test-Key": key, "X-Staging-Test-User": testUserId } });
-assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
-const health = await healthResponse.json();
+let health;
+for (let attempt = 0; attempt < 15; attempt++) {
+  const healthResponse = await fetch(new URL("/__staging/health", base), {
+    headers: { "X-Staging-Test-Key": key, "X-Staging-Test-User": testUserId },
+    cache: "no-store",
+  });
+  assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
+  health = await healthResponse.json();
+  if (health.testAuthConfigured && health.testKeyHeaderMatches && health.testUserHeaderValid) break;
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+}
 assert.equal(health.environment, "staging");
 assert.equal(health.database, "connected");
 assert.equal(health.catalogMiners, 5);
-assert.equal(health.testAuthConfigured, true, "Staging test secret must be bound");
+assert.equal(health.testAuthConfigured, true, `Staging test secret must be bound: ${JSON.stringify(health)}`);
 assert.equal(health.testKeyHeaderPresent, true, "Test key header must reach the Worker");
 assert.equal(health.testKeyHeaderMatches, true, `Test key header must match secret binding: ${JSON.stringify(health)}`);
 assert.equal(health.testSecretFingerprint, health.testHeaderFingerprint, `Secret/header fingerprints differ: ${JSON.stringify(health)}`);

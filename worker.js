@@ -102,6 +102,7 @@ async function handleTelegramUpdate(req,env){
     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','stars',?,?)").bind(id,-Number(payment.amount),minerId)
    ]);
    await recordReferralContribution(env,id,"miner-purchase-stars:"+payload,"miner_purchase",1);
+   await recordSnapshotProgress(env,id,"miner-purchase-stars:"+payload,"miner_purchased_stars",1,{miner_id:minerId,stars:Number(payment.amount)});
   }
  }
  return json({ok:true});
@@ -199,6 +200,8 @@ async function awardQualifiedReferralTokens(env,invitedId){
   env.DB.prepare("INSERT OR IGNORE INTO future_token_referral_rewards(invited_user_id,beneficiary_id,reward_role,amount,status,qualified_at,source_event_key) VALUES(?,?,'inviter',500,'confirmed',?,?)").bind(String(invitedId),String(referral.inviter_id),qualifiedAt,source),
   env.DB.prepare("INSERT OR IGNORE INTO future_token_referral_rewards(invited_user_id,beneficiary_id,reward_role,amount,status,qualified_at,source_event_key) VALUES(?,?,'invitee',500,'confirmed',?,?)").bind(String(invitedId),String(invitedId),qualifiedAt,source)
  ]);
+ await recordSnapshotProgress(env,String(referral.inviter_id),"qualified-referral:"+String(invitedId)+":inviter","qualified_referral_inviter",500,{invited_user_id:String(invitedId)});
+ await recordSnapshotProgress(env,String(invitedId),"qualified-referral:"+String(invitedId)+":invitee","qualified_referral_invitee",500,{inviter_id:String(referral.inviter_id)});
 }
 async function ensureReferralProfile(env,id,startParam){
  let profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by FROM referral_profiles WHERE telegram_id=?").bind(id).first();let created=false;
@@ -352,6 +355,7 @@ export default{async fetch(req,env){
     ]);
     if(!results[1]?.meta?.changes||!results[2]?.meta?.changes||!results[3]?.meta?.changes)return json({error:"Не удалось продать ферму. Обновите склад и попробуйте снова."},409);
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'miner_sale','coins',?,?)").bind(id,refund,owned.miner_id+":instance-"+instanceId).run();
+    await recordSnapshotProgress(env,id,"miner-sale:"+instanceId,"miner_sold",refund,{miner_id:owned.miner_id,upgrade_history_preserved:true});
     if(earned>0)await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_settlement','coins',?,?)").bind(id,earned,"sale:"+owned.miner_id).run();
     const profile=await player(env,u);
     return json({...profile,sale:{miner_id:owned.miner_id,instance_id:instanceId,refund,earned}});
@@ -434,7 +438,7 @@ export default{async fetch(req,env){
       env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'social_task_reward','xp',25,'telegram_channel')").bind(id)
      ]);
     }catch(e){await env.DB.prepare("DELETE FROM social_task_claims WHERE telegram_id=? AND task_id=?").bind(id,task).run();throw e}
-    await recordReferralContribution(env,id,"social-task:"+task,"social_task:"+task,25);
+    await recordReferralContribution(env,id,"social-task:"+task,"social_task:"+task,25);await recordSnapshotProgress(env,id,"social-task:"+task,"social_task_completed",25,{task_id:task,reward_coins:1000});
     return json({success:true,reward:1000,xp:25,task_id:task,profile:await player(env,u)});
    }
 
@@ -506,7 +510,7 @@ export default{async fetch(req,env){
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id) VALUES(?,?,?,?)").bind(String(u.id),"claim_rejected",taskId,telegramId).run();
      return json({success:true,status:"rejected"});
     }
-    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();await recordSnapshotProgress(env,id,"sponsor-task:"+taskId,"sponsor_task_approved",rewardCoins,{task_id:taskId,reward_xp:rewardXp});
+    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();
     if(!updated.meta?.changes)return json({error:"Заявка уже обработана."},409);
     try{
      const statements=[];
@@ -514,6 +518,7 @@ export default{async fetch(req,env){
      if(claim.reward_xp>0){statements.push(env.DB.prepare("UPDATE players SET xp=xp+? WHERE telegram_id=?").bind(claim.reward_xp,telegramId));statements.push(env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'sponsor_task_reward','xp',?,?)").bind(telegramId,claim.reward_xp,taskId))}
      if(statements.length)await env.DB.batch(statements);
      await recordReferralContribution(env,telegramId,"sponsor-task:"+taskId+":"+telegramId,"sponsor_task:"+taskId,Number(claim.reward_xp||claim.reward_coins||1));
+     await recordSnapshotProgress(env,telegramId,"sponsor-task:"+taskId+":"+telegramId,"sponsor_task_approved",Number(claim.reward_xp||claim.reward_coins||1),{task_id:taskId,reward_coins:claim.reward_coins,reward_xp:claim.reward_xp});
     }catch(e){await env.DB.prepare("UPDATE sponsor_task_claims SET status='pending',reviewed_at=NULL,reviewer_id=NULL WHERE task_id=? AND telegram_id=?").bind(taskId,telegramId).run();throw e}
     await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id,details) VALUES(?,?,?,?,?)").bind(String(u.id),"claim_approved",taskId,telegramId,JSON.stringify({reward_coins:claim.reward_coins,reward_xp:claim.reward_xp})).run();
     return json({success:true,status:"approved",reward_coins:claim.reward_coins,reward_xp:claim.reward_xp});

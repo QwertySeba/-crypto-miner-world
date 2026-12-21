@@ -499,13 +499,12 @@ export default{async fetch(req,env){
   if(!env.DB)return json({error:"Сервер не настроен"},503);
   let u;
   if(env.ENVIRONMENT==="staging"){
-   if(env.BOT_TOKEN){
+   if(stagingTestAuthorized){
+    u={id:stagingTestUserId,username:"staging_tester",first_name:"Staging Tester"};
+   }else if(env.BOT_TOKEN){
     try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}catch(error){return json({error:"Ошибка проверки Telegram в staging."},500)}
     if(!u)return json({error:"Telegram авторизация staging не прошла."},401);
-   }else{
-    if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования."},401);
-    u={id:stagingTestUserId,username:"staging_tester",first_name:"Staging Tester"};
-   }
+   }else return json({error:"Требуется тестовая авторизация staging."},401);
   }else{
    if(!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
    try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}

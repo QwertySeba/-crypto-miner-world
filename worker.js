@@ -51,6 +51,15 @@ async function player(env,u){
  const achievements=achievementDefs.map(a=>({id:a.id,title:a.title,description:a.description,rewardXp:a.xp,rewardCoins:a.coins,unlocked:unlocked.has(a.id),unlockedAt:unlocked.get(a.id)||null}));
  return{progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:(inv.power||0)*0.015,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),upgradeLevel:level,nextUpgradeCost:level>=5?0:250*(level+1),miners};
 }
+async function settleWeeklyRewards(env){
+ const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
+ const winners=await env.DB.prepare("SELECT e.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,SUM(e.amount) score FROM xp_events e JOIN players p ON p.telegram_id=e.telegram_id WHERE e.week_key=? GROUP BY e.telegram_id ORDER BY score DESC,e.telegram_id ASC LIMIT 3").bind(previous.week_key).all();
+ const prizes=[2500,1500,1000];
+ for(let i=0;i<(winners.results||[]).length;i++){
+  const winner=winners.results[i],reward=prizes[i],paid=await env.DB.prepare("INSERT OR IGNORE INTO weekly_rewards(week_key,telegram_id,rank,reward_coins) VALUES(?,?,?,?)").bind(previous.week_key,winner.telegram_id,i+1,reward).run();
+  if(paid.meta?.changes){await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,winner.telegram_id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'weekly_reward','coins',?,?)").bind(winner.telegram_id,reward,previous.week_key+':rank-'+(i+1)).run();}
+ }
+}
 export default{async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname.startsWith("/api/")){
@@ -60,13 +69,7 @@ export default{async fetch(req,env){
   try{
    if(url.pathname==="/api/leaderboard"&&req.method==="GET"){
     const id=String(u.id),type=["weekly","xp","power"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"weekly";
-    const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
-    const winners=await env.DB.prepare("SELECT e.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,SUM(e.amount) score FROM xp_events e JOIN players p ON p.telegram_id=e.telegram_id WHERE e.week_key=? GROUP BY e.telegram_id ORDER BY score DESC,e.telegram_id ASC LIMIT 3").bind(previous.week_key).all();
-    const prizes=[2500,1500,1000];
-    for(let i=0;i<(winners.results||[]).length;i++){
-     const winner=winners.results[i],reward=prizes[i],paid=await env.DB.prepare("INSERT OR IGNORE INTO weekly_rewards(week_key,telegram_id,rank,reward_coins) VALUES(?,?,?,?)").bind(previous.week_key,winner.telegram_id,i+1,reward).run();
-     if(paid.meta?.changes){await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,winner.telegram_id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'weekly_reward','coins',?,?)").bind(winner.telegram_id,reward,previous.week_key+':rank-'+(i+1)).run();}
-    }
+    await settleWeeklyRewards(env);
     const current=await env.DB.prepare("SELECT strftime('%Y-W%W','now') week_key").first();
     let sql="";
     if(type==="power")sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,COALESCE(SUM(i.quantity*(m.power+i.upgrade_level*5)),0) score FROM players p LEFT JOIN inventory i ON i.telegram_id=p.telegram_id LEFT JOIN miners m ON m.id=i.miner_id GROUP BY p.telegram_id), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";
@@ -170,4 +173,4 @@ export default{async fetch(req,env){
  if(url.pathname==="/styles.css")return new Response(CSS,{headers:{"Content-Type":"text/css; charset=utf-8","Cache-Control":"no-store"}});
  if(url.pathname==="/app.js")return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  return new Response("Not found",{status:404});
-}};
+},async scheduled(event,env,ctx){await settleWeeklyRewards(env)}};

@@ -119,7 +119,7 @@ async function api(path,body){
   const code=match?.[1]||"not-found";
   throw Error("HTTP "+r.status+" · CF code "+code+" · Ray "+ray+" · "+server+" · "+(title||plain.slice(0,420)));
  }
- if(!r.ok)throw Error("HTTP "+r.status+" · "+(d.error||d.detail||"Ошибка сервера")+" · "+(r.headers.get("cf-ray")||"no-ray"));
+ if(!r.ok)throw Error("HTTP "+r.status+" · "+(d.error||"Ошибка сервера")+(d.detail?" · "+d.detail:"")+" · "+(d.ray||r.headers.get("cf-ray")||"no-ray"));
  return d;
 }
 async function refreshTasks(){try{const d=await api("/api/tasks");state.tasks=d.tasks||[];renderTasks()}catch(e){$("taskList").innerHTML='<div class="shop-empty">Не удалось загрузить задания.</div>'}}

@@ -418,7 +418,7 @@ export default{async fetch(req,env){
   if(!env.DB)return json({error:"Сервер не настроен"},503);
   let u;
   if(env.ENVIRONMENT==="staging"){
-   if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования."},401);
+   if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования.",diagnostics:{environment:env.ENVIRONMENT||null,secretConfigured:!!env.STAGING_TEST_KEY,keyHeaderPresent:!!req.headers.get("X-Staging-Test-Key"),userHeaderPresent:!!stagingTestUserId,userHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId)}},401);
    u={id:stagingTestUserId,username:"staging_tester",first_name:"Staging Tester"};
   }else{
    if(!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);

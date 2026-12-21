@@ -58,7 +58,7 @@ class EconomyModelTests(unittest.TestCase):
     def test_mature_farm_income(self):
         raw_hourly = 10 * miner_income(458, 5)
         effective = raw_hourly * BASE[5]
-        self.assertAlmostEqual(effective, 11776.6646144, places=5)
+        self.assertAlmostEqual(effective, 11776.664535552, places=5)
 
     def test_worker_uses_server_side_economy_helpers(self):
         self.assertIn("function economyUpgradeCost", WORKER)

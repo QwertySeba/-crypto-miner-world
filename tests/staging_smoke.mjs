@@ -6,19 +6,24 @@ const testUserId = process.env.STAGING_TEST_USER_ID;
 assert.ok(base && key && testUserId, "Missing staging test environment");
 
 async function request(path, method = "GET", body) {
-  const response = await fetch(new URL(path, base), {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      "X-Staging-Test-Key": key,
-      "X-Staging-Test-User": testUserId,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
-  });
-  const raw = await response.text();
-  let data;
-  try { data = JSON.parse(raw); } catch { throw new Error(`${path}: non-JSON response ${response.status}: ${raw.slice(0, 300)}`); }
+  let response, raw, data;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    response = await fetch(new URL(path, base), {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Staging-Test-Key": key,
+        "X-Staging-Test-User": testUserId,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+      cache: "no-store",
+    });
+    raw = await response.text();
+    try { data = JSON.parse(raw); } catch { throw new Error(`${path}: non-JSON response ${response.status}: ${raw.slice(0, 300)}`); }
+    if (response.status !== 401 || attempt === 11) break;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}: ${JSON.stringify(data)}`);
   return data;
 }

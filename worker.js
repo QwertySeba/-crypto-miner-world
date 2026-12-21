@@ -436,6 +436,28 @@ export default{async fetch(req,env){
    ]);
    return json({drained:Number(drained?.processed||0),outboxTotal:Number(outbox?.total||0),outboxProcessed:Number(outbox?.processed||0),outboxPending:Number(outbox?.pending||0),snapshotMiningClaims:Number(snapshot?.total||0),snapshotMinerSales:Number(snapshotSales?.total||0),xpEvents:Number(xp?.total||0),seasonXpEvents:Number(seasonXp?.total||0),referralContributions:Number(referrals?.total||0)});
   }
+  if(url.pathname==="/__staging/test/referral-flow"){
+   const grandparentId=id+"1",childId=id+"2",now=Math.floor(Date.now()/1000);
+   await player(env,{id:grandparentId,username:"staging_ancestor",first_name:"Staging Ancestor"});
+   const parentProfile=await env.DB.prepare("SELECT referral_code FROM referral_profiles WHERE telegram_id=?").bind(id).first();
+   const grandparentProfile=await env.DB.prepare("SELECT referral_code FROM referral_profiles WHERE telegram_id=?").bind(grandparentId).first();
+   if(!parentProfile?.referral_code||!grandparentProfile?.referral_code)return json({error:"Staging referral profiles could not be created"},500);
+   await env.DB.prepare("UPDATE referral_profiles SET referred_by=? WHERE telegram_id=? AND referred_by IS NULL").bind(grandparentId,id).run();
+   await player(env,{id:childId,username:"staging_invitee",first_name:"Staging Invitee",start_param:"r_"+parentProfile.referral_code});
+   await env.DB.prepare("UPDATE referral_profiles SET created_at=? WHERE telegram_id=?").bind(now-120,childId).run();
+   await env.DB.prepare("UPDATE inventory SET quantity=1 WHERE telegram_id=? AND miner_id='pixel-miner-1'").bind(childId).run();
+   await env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) VALUES(?,'pixel-miner-1',0)").bind(childId).run();
+   await recordReferralContribution(env,childId,"staging-referral-miner-purchase:"+id,"miner_purchase",500,now-60);
+   await recordReferralContribution(env,childId,"staging-referral-mining-claim:"+id,"mining_claim",100,now);
+   await drainProgressEventOutbox(env,100,id);
+   await drainProgressEventOutbox(env,100,childId);
+   const [levels,rewards,progress]=await Promise.all([
+    env.DB.prepare("SELECT referral_level,COUNT(*) total FROM referral_contribution_events WHERE contributor_id IN (?,?) AND beneficiary_id=? GROUP BY referral_level ORDER BY referral_level").bind(id,grandparentId,childId).all(),
+    env.DB.prepare("SELECT beneficiary_id,reward_role,amount,status FROM future_token_referral_rewards WHERE invited_user_id=? ORDER BY reward_role").bind(childId).all(),
+    env.DB.prepare("SELECT telegram_id,event_type,COUNT(*) total FROM snapshot_progress_events WHERE event_type IN ('qualified_referral_inviter','qualified_referral_invitee') AND telegram_id IN (?,?) GROUP BY telegram_id,event_type ORDER BY telegram_id,event_type").bind(id,childId).all()
+   ]);
+   return json({success:true,parentId:id,grandparentId,childId,contributions:(levels.results||[]).map(x=>({level:Number(x.referral_level),count:Number(x.total)})),rewards:(rewards.results||[]).map(x=>({beneficiaryId:String(x.beneficiary_id),role:x.reward_role,amount:Number(x.amount),status:x.status})),snapshotEvents:(progress.results||[]).map(x=>({telegramId:String(x.telegram_id),type:x.event_type,count:Number(x.total)}))});
+  }
   if(url.pathname==="/__staging/test/snapshot-cycle"){
    const miner=await env.DB.prepare("SELECT income_per_hour FROM miners WHERE id='pixel-miner-1'").first();
    if(!miner)return json({error:"Staging miner catalog is unavailable"},500);

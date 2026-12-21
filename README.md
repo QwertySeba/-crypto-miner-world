@@ -4,16 +4,24 @@ Telegram Mini App — original pixel-art mining tycoon prototype. This game simu
 
 ## Stack
 - Telegram Mini Apps
-- Cloudflare Workers + D1
-- HTML, CSS and JavaScript
+- Cloudflare Workers + Static Assets
+- Cloudflare D1 (database created in the EU)
+- GitHub Actions for deployment
 
-## Setup
-1. Create a Cloudflare D1 database named `crypto-miner-world`.
-2. Replace `REPLACE_WITH_D1_DATABASE_ID` in `wrangler.toml` with its UUID.
-3. Apply the schema: `npx wrangler d1 execute crypto-miner-world --file=./schema.sql --remote`.
-4. Add the bot token as a Worker secret: `npx wrangler secret put BOT_TOKEN`. Never commit the token.
-5. Deploy: `npx wrangler deploy`.
-6. Set the deployed URL as the Telegram Mini App URL.
+## GitHub setup (one-time)
+Open **Settings → Secrets and variables → Actions** in this repository.
+
+Add repository secrets:
+- `CLOUDFLARE_API_TOKEN` — Cloudflare API token with permission to edit Workers Scripts for this account.
+- `BOT_TOKEN` — token from BotFather for your Telegram bot.
+
+Add repository variable:
+- `CLOUDFLARE_ACCOUNT_ID` = `54a881eb62a72a7244cfb93802b9134d`
+
+After saving, each push to `main` deploys the Worker and static assets and sets the Telegram bot token as a Worker secret. You can also run the workflow manually from the Actions tab.
+
+## Database
+D1 database `crypto-miner-world` has already been created in the EU and the schema has been applied. Database ID is configured in `wrangler.toml`.
 
 ## Core 0.1
 Telegram initData validation, starter Coins, player profile, one miner type, three rack slots, server-side purchases and D1 persistence. Without Telegram the page runs in demo mode and does not persist progress.

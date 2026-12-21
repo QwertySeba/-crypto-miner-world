@@ -100,8 +100,8 @@ $("baseUpgradeCard")?.addEventListener("click",async ev=>{
 });
 async function api(path,body){
  const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:body?JSON.stringify(body):undefined,cache:"no-store"});
- const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw Error("HTTP "+r.status+" · "+(r.headers.get("content-type")||"без Content-Type")+" · "+raw.slice(0,180).replace(/\s+/g," "))}
- if(!r.ok)throw Error(d.error||d.detail||("Ошибка "+r.status));return d
+ const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{const ray=r.headers.get("cf-ray")||"no-ray",server=r.headers.get("server")||"unknown",head=raw.slice(0,100).replace(/\s+/g," "),tail=raw.slice(-520).replace(/\s+/g," ");throw Error("HTTP "+r.status+" · "+(r.headers.get("content-type")||"без Content-Type")+" · Ray "+ray+" · "+server+" · "+head+" … "+tail)}
+ if(!r.ok)throw Error("HTTP "+r.status+" · "+(d.error||d.detail||"Ошибка сервера")+" · "+(r.headers.get("cf-ray")||"no-ray"));return d
 }
 async function refreshTasks(){try{const d=await api("/api/tasks");state.tasks=d.tasks||[];renderTasks()}catch(e){$("taskList").innerHTML='<div class="shop-empty">Не удалось загрузить задания.</div>'}}
 function renderTasks(){const icons={daily_login:"🎁",mining_setup:"⚡",pixel_tap:"🎮"};$("taskList").innerHTML=(state.tasks||[]).map(t=>'<article class="task-card"><div class="task-icon">'+(icons[t.id]||"◆")+'</div><div class="task-copy"><b>'+t.title+'</b><p>'+t.description+'</p><span class="task-reward">+'+t.reward+' 🪙</span></div>'+(t.done?'<span class="task-done">✓ ГОТОВО</span>':'<button class="task-claim" data-claim-task="'+t.id+'" '+(!t.available?"disabled":"")+'>'+(t.available?"ЗАБРАТЬ":"НЕ ВЫПОЛНЕНО")+'</button>')+'</article>').join("")||'<div class="shop-empty">Заданий пока нет.</div>'}

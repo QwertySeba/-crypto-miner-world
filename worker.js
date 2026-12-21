@@ -115,7 +115,15 @@ async function refundStarPaymentOnce(env,payload,id,charge){
   ]);
   return {status:"refunded",claimed:true};
  }catch(error){
-  await env.DB.prepare("UPDATE star_payments SET refund_locked_until=NULL,refund_last_error=? WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(String(error?.message||error).slice(0,500),payload,id,charge,leaseUntil).run();
+  const message=String(error?.message||error);
+  if(message.includes("CHARGE_ALREADY_REFUNDED")){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP),refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
+   ]);
+   return {status:"refunded",claimed:true,alreadyRefunded:true};
+  }
+  await env.DB.prepare("UPDATE star_payments SET refund_locked_until=NULL,refund_last_error=? WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(message.slice(0,500),payload,id,charge,leaseUntil).run();
   throw error;
  }
 }

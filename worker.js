@@ -12,6 +12,7 @@ async function miningRate(env,id){
  return Number(r?.rate||0);
 }
 async function settleMiningBeforeEquipmentChange(env,id){
+ await processMiningCycle(env,String(id));
  const p=await env.DB.prepare("SELECT mining_cycle_started_at,mining_cycle_ends_at,mining_claim_ready,mining_remainder FROM players WHERE telegram_id=?").bind(String(id)).first();
  if(!p||Number(p.mining_claim_ready)===1)return 0;
  const now=Math.floor(Date.now()/1000),started=Number(p.mining_cycle_started_at||0),ends=Number(p.mining_cycle_ends_at||0);

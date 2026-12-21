@@ -88,6 +88,10 @@ The optional GitHub secret is automatically removed from the staging Worker if i
 - The successful expanded run verified three mining claims and one Auto-claim transaction; concurrent Auto-claim processing created exactly one transaction, and a repeated processing retry did not credit again. The staging test secret was confirmed absent after the run; no `BOT_TOKEN` was configured because the separate Telegram test bot has not yet been created. The staging Worker has no secrets and no scheduled triggers. The 48-hour overdue scenario credited only one four-hour reward. The active-cycle snapshot remained `0.0024192 Coins/second` after a temporary catalog-rate change and paid exactly 34 Coins for that cycle.
 - The user-scoped progress outbox drained without pending events. Snapshot history recorded three `mining_claimed` events and one `miner_sold` event, each exactly once. The no-inviter fixture produced no referral contribution records, as expected. A separate synthetic three-account fixture verified two level-1 and two level-2 contribution events, exactly one 500-token inviter reward and one 500-token invitee reward, no fixed reward for the second-level referrer, and idempotent duplicate event delivery. Auto-claim was enabled only through a protected staging test control; no Telegram Stars payment was simulated or charged.
 
+## Production release preparation
+
+A separate no-deploy runbook is available at [`docs/production-release-safety-checklist.md`](production-release-safety-checklist.md). It defines pre-migration backups, row-level integrity checks, additive migration sequencing, active-cycle preservation, Stars reconciliation, and forward-recovery rules. It is preparation only and does not authorize production changes.
+
 ## Remaining release blockers
 
 1. Review and approve the candidate economy table, progression pacing, inflation model, and Coin-sink design. The 180-day model still produces multi-million Coin balances after farms mature; proposed cosmetic/utility sinks do not yet prove full inflation control.

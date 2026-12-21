@@ -334,12 +334,19 @@ async function awardQualifiedReferralTokens(env,invitedId){
  const action=await env.DB.prepare("SELECT 1 AS ok FROM referral_contribution_events WHERE beneficiary_id=? AND contributor_id=? AND referral_level=1 AND status='confirmed' AND occurred_at>=? AND (event_type IN ('miner_upgrade','base_upgrade','mining_claim') OR event_type LIKE 'sponsor_task:%') LIMIT 1").bind(String(invitedId),String(referral.inviter_id),Number(referral.first_miner_at)).first();
  if(!action)return;
  const qualifiedAt=Number(referral.first_valid_action_at),source="qualified-referral:"+String(invitedId);
- await env.DB.batch([
+ const inviterEventKey="qualified-referral:"+String(invitedId)+":inviter",inviteeEventKey="qualified-referral:"+String(invitedId)+":invitee",statements=[
   env.DB.prepare("INSERT OR IGNORE INTO future_token_referral_rewards(invited_user_id,beneficiary_id,reward_role,amount,status,qualified_at,source_event_key) VALUES(?,?,'inviter',500,'confirmed',?,?)").bind(String(invitedId),String(referral.inviter_id),qualifiedAt,source),
   env.DB.prepare("INSERT OR IGNORE INTO future_token_referral_rewards(invited_user_id,beneficiary_id,reward_role,amount,status,qualified_at,source_event_key) VALUES(?,?,'invitee',500,'confirmed',?,?)").bind(String(invitedId),String(invitedId),qualifiedAt,source)
- ]);
- await recordSnapshotProgress(env,String(referral.inviter_id),"qualified-referral:"+String(invitedId)+":inviter","qualified_referral_inviter",500,{invited_user_id:String(invitedId)});
- await recordSnapshotProgress(env,String(invitedId),"qualified-referral:"+String(invitedId)+":invitee","qualified_referral_invitee",500,{inviter_id:String(referral.inviter_id)});
+ ];
+ if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1"){
+  statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json) SELECT ?,?,'qualified_referral',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'qualified_referral_inviter',500,json_object('invited_user_id',?)").bind(String(referral.inviter_id),inviterEventKey,String(invitedId)));
+  statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json) SELECT ?,?,'qualified_referral',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'qualified_referral_invitee',500,json_object('inviter_id',?)").bind(String(invitedId),inviteeEventKey,String(referral.inviter_id)));
+ }
+ await env.DB.batch(statements);
+ if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
+  await recordSnapshotProgress(env,String(referral.inviter_id),inviterEventKey,"qualified_referral_inviter",500,{invited_user_id:String(invitedId)});
+  await recordSnapshotProgress(env,String(invitedId),inviteeEventKey,"qualified_referral_invitee",500,{inviter_id:String(referral.inviter_id)});
+ }
 }
 async function settleMonthlyReferralRewards(env){
  const period=await env.DB.prepare("SELECT strftime('%Y-%m',date('now','start of month','-1 day')) month_key,unixepoch(date('now','start of month','-1 month')) start_ts,unixepoch(date('now','start of month')) end_ts").first();if(!period?.month_key||!period.start_ts||!period.end_ts)return;

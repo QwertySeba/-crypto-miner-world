@@ -604,6 +604,7 @@ export default{async fetch(req,env){
     const id=String(u.id),taskId=String(body.task_id||"");await player(env,u);
     const task=await env.DB.prepare("SELECT * FROM sponsor_tasks WHERE task_id=? AND status='active' AND (starts_at IS NULL OR starts_at<=unixepoch()) AND (ends_at IS NULL OR ends_at>unixepoch())").bind(taskId).first();
     if(!task)return json({error:"Задание недоступно или срок его действия закончился."},404);
+    if(Number(task.reward_coins)>50000||Number(task.reward_xp)>1000||task.max_claims===null||Number(task.max_claims)>1000||Number(task.reward_coins)*Number(task.max_claims)>1000000||Number(task.reward_xp)*Number(task.max_claims)>100000)return json({error:"Задание приостановлено: его награда или общий бюджет превышает безопасный лимит."},409);
     const existing=await env.DB.prepare("SELECT status FROM sponsor_task_claims WHERE task_id=? AND telegram_id=?").bind(taskId,id).first();
     if(existing)return json({error:existing.status==="approved"?"Награда уже получена.":existing.status==="pending"?"Заявка уже находится на проверке.":"Заявка по этому заданию уже была рассмотрена."},409);
     if(task.max_claims!==null){const count=await env.DB.prepare("SELECT COUNT(*) count FROM sponsor_task_claims WHERE task_id=? AND status IN ('pending','approved')").bind(taskId).first();if((count.count||0)>=task.max_claims)return json({error:"Лимит выполнений этого задания исчерпан."},409)}

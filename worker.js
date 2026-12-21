@@ -562,7 +562,18 @@ export default{async fetch(req,env){
     if(!taskId||!telegramId||!["approve","reject"].includes(decision))return json({error:"Укажите task_id, telegram_id и decision approve/reject."},400);
     const claim=await env.DB.prepare("SELECT * FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='pending'").bind(taskId,telegramId).first();
     if(!claim)return json({error:"Ожидающая заявка не найдена."},404);
-    if(decision==="approve"&&(Number(claim.reward_coins)>50000||Number(claim.reward_xp)>1000))return json({error:"Награда превышает безопасный лимит. Отклоните заявку и создайте задание с корректной наградой."},409);
+    if(decision==="approve"){
+     if(String(u.id)===telegramId)return json({error:"Нельзя одобрить собственную заявку. Нужен независимый проверяющий администратор."},403);
+     const task=await env.DB.prepare("SELECT status,deleted_at,starts_at,ends_at,max_claims,reward_coins,reward_xp FROM sponsor_tasks WHERE task_id=?").bind(taskId).first();
+     if(!task||task.status!=="active"||task.deleted_at!==null)return json({error:"Задание не активно или удалено. Заявка не может быть одобрена."},409);
+     const now=Math.floor(Date.now()/1000);
+     if((task.starts_at&&Number(task.starts_at)>now)||(task.ends_at&&Number(task.ends_at)<=now))return json({error:"Срок действия задания истёк или ещё не начался."},409);
+     if(Number(task.reward_coins)!==Number(claim.reward_coins)||Number(task.reward_xp)!==Number(claim.reward_xp))return json({error:"Награда заявки не совпадает с текущими условиями задания."},409);
+     if(task.max_claims===null||Number(task.max_claims)<1||Number(task.max_claims)>1000)return json({error:"У задания отсутствует корректный лимит участников. Одобрение заблокировано."},409);
+     const count=await env.DB.prepare("SELECT COUNT(*) n FROM sponsor_task_claims WHERE task_id=? AND status IN ('pending','approved')").bind(taskId).first();
+     if(Number(count?.n||0)>Number(task.max_claims))return json({error:"Лимит участников задания превышен. Одобрение заблокировано."},409);
+     if(Number(claim.reward_coins)>50000||Number(claim.reward_xp)>1000)return json({error:"Награда превышает безопасный лимит. Отклоните заявку и создайте задание с корректной наградой."},409);
+    }
     if(decision==="reject"){
      await env.DB.prepare("UPDATE sponsor_task_claims SET status='rejected',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id) VALUES(?,?,?,?)").bind(String(u.id),"claim_rejected",taskId,telegramId).run();

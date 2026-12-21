@@ -100,7 +100,14 @@ $("baseUpgradeCard")?.addEventListener("click",async ev=>{
 });
 async function api(path,body){
  const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:body?JSON.stringify(body):undefined,cache:"no-store"});
- const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{const ray=r.headers.get("cf-ray")||"no-ray",server=r.headers.get("server")||"unknown",head=raw.slice(0,100).replace(/\s+/g," "),tail=raw.slice(-520).replace(/\s+/g," ");throw Error("HTTP "+r.status+" · "+(r.headers.get("content-type")||"без Content-Type")+" · Ray "+ray+" · "+server+" · "+head+" … "+tail)}
+ const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{
+  const ray=r.headers.get("cf-ray")||"no-ray",server=r.headers.get("server")||"unknown";
+  const plain=raw.replace(/<script[\\s\\S]*?<\\/script>/gi," ").replace(/<style[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/\\s+/g," ").trim();
+  const title=(raw.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)||[])[1]||"";
+  const code=(plain.match(/(?:Error\\s*code|код ошибки)\\s*[:：]?\\s*(1[0-9]{3}|[0-9]{3,4})/i)||[])[1]||"not-found";
+  const hint=(plain.match(/(The server returned an internal error|Worker threw exception|Worker exceeded resource limits|Worker failed|too many requests|temporarily unavailable|Internal server error)[^.]{0,180}/i)||[])[0]||plain.slice(0,420);
+  throw Error("HTTP "+r.status+" · CF code "+code+" · Ray "+ray+" · "+server+" · "+(title.replace(/<[^>]*>/g," ").trim()||hint).slice(0,260)+" · "+hint.slice(0,320))
+ }
  if(!r.ok)throw Error("HTTP "+r.status+" · "+(d.error||d.detail||"Ошибка сервера")+" · "+(r.headers.get("cf-ray")||"no-ray"));return d
 }
 async function refreshTasks(){try{const d=await api("/api/tasks");state.tasks=d.tasks||[];renderTasks()}catch(e){$("taskList").innerHTML='<div class="shop-empty">Не удалось загрузить задания.</div>'}}

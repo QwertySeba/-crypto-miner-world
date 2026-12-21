@@ -99,7 +99,7 @@ async function player(env,u){
  await processMiningCycle(env,id);
  await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=?").bind(u.username||null,(u.first_name||"Player").slice(0,80),id).run();
  await awardDailyXp(env,id);const achievementDefs=await syncAchievements(env,id);
- const p=await env.DB.prepare("SELECT coins,gems,xp,mining_updated_at,mining_remainder,created_at,language,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
+ const p=await env.DB.prepare("SELECT coins,gems,xp,mining_updated_at,mining_remainder,created_at,language,language_saved,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
  const inv=await env.DB.prepare("SELECT COALESCE(SUM(i.quantity),0) quantity,COALESCE(SUM(i.quantity*(m.power+i.upgrade_level*5)),0) power,COALESCE(MAX(i.upgrade_level),0) upgrade_level FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=?").bind(id).first();
  const catalog=await env.DB.prepare("SELECT m.id,m.name,m.rarity,m.power,m.price,m.max_per_player,COALESCE(i.quantity,0) quantity,COALESCE(i.upgrade_level,0) upgrade_level FROM miners m LEFT JOIN inventory i ON i.miner_id=m.id AND i.telegram_id=? ORDER BY CASE m.rarity WHEN 'common' THEN 1 WHEN 'rare' THEN 2 WHEN 'epic' THEN 3 ELSE 4 END").bind(id).all();
  const descriptions={"pixel-miner-1":"СТАРТОВАЯ СЕРИЯ","pixel-miner-rare":"НЕОНОВАЯ СЕРИЯ","pixel-miner-epic":"КВАНТОВАЯ СЕРИЯ","pixel-miner-legendary":"СЕРИЯ NOVA"};
@@ -107,7 +107,7 @@ async function player(env,u){
  const miners=(catalog.results||[]).map(m=>({...m,description:descriptions[m.id]||"МАЙНЕР",details:details[m.id]||"Оборудование майнинг-фермы."}));
  const level=inv.upgrade_level||0,achRows=await env.DB.prepare("SELECT achievement_id,unlocked_at FROM player_achievements WHERE telegram_id=?").bind(id).all(),unlocked=new Map((achRows.results||[]).map(x=>[x.achievement_id,x.unlocked_at]));
  const achievements=achievementDefs.map(a=>({id:a.id,title:a.title,description:a.description,rewardXp:a.xp,rewardCoins:a.coins,unlocked:unlocked.has(a.id),unlockedAt:unlocked.get(a.id)||null}));
- return{progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:(inv.power||0)*0.015,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:250*(level+1),miners};
+ return{progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:(inv.power||0)*0.015,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:250*(level+1),miners};
 }
 async function settleWeeklyRewards(env){
  const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
@@ -187,7 +187,7 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/settings/language"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
     const language=body.language==="en"?"en":"ru";await player(env,u);
-    await env.DB.prepare("UPDATE players SET language=? WHERE telegram_id=?").bind(language,String(u.id)).run();
+    await env.DB.prepare("UPDATE players SET language=?,language_saved=1 WHERE telegram_id=?").bind(language,String(u.id)).run();
     return json({success:true,language});
    }
    if(url.pathname==="/api/mining/claim"&&req.method==="POST"){

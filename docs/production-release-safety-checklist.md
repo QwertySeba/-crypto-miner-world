@@ -1,0 +1,79 @@
+# Production release safety checklist — draft only
+
+**Status:** preparation document. Not approval to deploy.  
+**Production:** do not merge this branch, apply its migrations, change the production Worker, or alter production D1 until the user explicitly approves the exact release commit and rollout.
+
+## Release gates
+
+- [ ] Candidate miner catalog, +8% upgrade progression, dynamic base pricing, 30% sale refund, and 4-hour cycle behavior explicitly approved.
+- [ ] Coin inflation/sink policy explicitly approved. Current 180-day model still produces multi-million Coin balances; optional sinks do not guarantee inflation control.
+- [ ] Telegram Stars tested with a bot created inside Telegram's dedicated test environment, using only the staging Worker and staging D1.
+- [ ] iPhone Telegram Mini App test completed for RU/EN, shop, inventory, cycle claim, Auto-claim invoice, miner Stars invoice, and profile/leaderboards.
+- [ ] Final branch commit SHA and both validation/staging Actions runs recorded.
+- [ ] Separate production migration files reviewed and generated. Do not apply `0003_economy_test.sql` by filename or blindly reuse it; it is explicitly labelled TEST BRANCH ONLY.
+- [ ] Exact release commit and rollout plan approved by the user.
+
+## Pre-migration backup and baseline
+
+Before any production D1 write:
+
+1. Confirm production Worker name, D1 UUID, GitHub `main` SHA, deployed Worker version, current vars/secrets, and Cron schedule.
+2. Create and verify a recoverable production D1 backup/export. Store it in a restricted location; never put user rows or secrets in GitHub.
+3. Record row counts and aggregate invariants for:
+   - `players` (count, total Coins, total Gems, total XP);
+   - `inventory` and `miner_instances`;
+   - `transactions` (count and totals grouped by asset/type);
+   - `star_payments` (count grouped by status/currency);
+   - `referral_profiles`, `referral_contribution_events`, `future_token_referral_rewards`;
+   - `progress_event_outbox`, `snapshot_progress_events`, `xp_events`, `season_xp_events`, achievements and season rewards.
+4. Record miner catalog values, active base levels, Auto-claim entitlements, active mining cycle timestamps, and active cycle rates.
+5. Export the full rows needed for comparison. Aggregate counts alone are not sufficient to prove user progress preservation.
+
+## Migration sequence — only after approval
+
+1. Put the Mini App into a short maintenance/read-only window if required by the final runbook; do not discard incoming Telegram updates.
+2. Verify a fresh backup and that the staging D1 is not being mistaken for production.
+3. Apply only the separately reviewed production migration files, in the documented order. Never copy the staging database or synthetic staging rows into production.
+4. The economy catalog/formula switch must preserve each unsettled cycle's pre-change rate. Do not recalculate or erase a cycle already in progress.
+5. The Stars refund state migration must be additive and must not alter existing payment status, charge IDs, payment amounts, or transaction history.
+6. Deploy the exact approved Worker commit only after schema readiness is verified.
+7. Verify health, API responses, catalog values, active-cycle settlement, Stars webhook routing, and the absence of production-to-staging cross-bindings.
+
+## Post-migration integrity checks
+
+Compare against the captured baseline:
+
+- [ ] Player count unchanged.
+- [ ] Every user's Coins, Gems, XP, language, base level, Auto-claim flag and creation timestamp unchanged by migration.
+- [ ] Inventory quantities and every miner instance/upgrade level unchanged.
+- [ ] Transaction count and all historical transaction rows unchanged.
+- [ ] Star payment rows, payloads, charge IDs, amounts, currencies and existing statuses unchanged.
+- [ ] Referral relationships, contribution history and fixed future-token reward history unchanged.
+- [ ] Snapshot, XP, season and achievement history unchanged.
+- [ ] No duplicate claim, purchase, sale, Stars entitlement, or referral reward introduced.
+- [ ] All pre-existing unsettled cycles retain their old effective hourly rate until settlement.
+- [ ] No production bot webhook was pointed at the staging Worker; no staging bot token was attached to production.
+
+## Rollback and recovery policy
+
+This economy migration is **forward-recovery first**, not a destructive rollback:
+
+- Never delete player rows, balances, miner instances, transactions, referral records, Snapshot events, or payment records to recover from a release issue.
+- Never claw back Coins already earned under the new formula.
+- Keep additive columns and historical data. Do not drop `mining_cycle_rate` or refund-state columns during an incident.
+- If a defect is found, pause the affected purchase/upgrade/payment route with a narrowly scoped feature flag or deploy a reviewed forward fix. Preserve the active-cycle snapshot until every affected cycle is settled.
+- Do not restore old miner catalog values while new-formula cycles are unsettled unless the Worker still honors the stored cycle-rate snapshot.
+- For a payment/refund incident, reconcile by Telegram charge ID and the payment ledger. Never issue a second refund merely because a webhook was delivered twice.
+- Restore a full D1 backup only as a last resort under an explicit incident decision; restoring it would roll back legitimate user actions after the backup and therefore requires a separate recovery/reconciliation plan.
+
+## Monitoring window
+
+For the first 24 hours after any approved production release, monitor:
+- mining claim conflicts and duplicate settlement attempts;
+- hourly Coin issuance and median / p90 balances by farm tier;
+- miner/base purchase and sale success/error rates;
+- Stars invoices, pre-checkout approvals, successful payments, refund_pending age, and refunds by charge ID;
+- progress outbox pending/failed counts and Snapshot/referral projection lag;
+- Worker exceptions, D1 errors, and webhook delivery failures.
+
+No production synthetic purchases, test payments, or fake referral accounts. Use Telegram's dedicated test environment for payment tests.

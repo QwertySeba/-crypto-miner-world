@@ -1,46 +1,63 @@
 # Crypto Miner World
 
-Telegram Mini App — original pixel-art mining tycoon prototype. This game simulates mining power; it does not perform real cryptocurrency mining or promise real-money payouts.
+**Crypto Miner World** — Telegram Mini App о развитии собственной майнинг-фермы. Проект использует внутриигровую экономику и симулирует майнинг: он не выполняет реальную добычу криптовалюты и не обещает денежные выплаты.
+
+## Текущая игровая модель
+
+- Развитие фермы и базы с сохранением аккаунта и прогресса в Cloudflare D1.
+- Пять классов оборудования: Common, Rare, Epic, Legendary и Mythic.
+- До 10 установленных майнеров на ферме; каждый майнер можно улучшить до 5-го уровня.
+- Пять уровней базы: Basic, Neon Lab, Quantum Base, Titan Core и Galactic Empire.
+- Бонус доходности от уровня базы: 0%, +10%, +25%, +45% и +70%.
+- Майнинг начисляется четырёхчасовыми циклами. Награда фиксируется сервером, а состав фермы и уровень базы не меняют доход уже завершившегося цикла.
+- Coins — внутриигровая валюта. Gems и будущий Token учитываются отдельно.
+- Auto-claim — отдельная пожизненная покупка за 250 Telegram Stars, без автопродления. Покупка майнера не открывает Auto-claim.
+- Ежедневные, социальные и спонсорские задания, достижения, сезоны, рейтинги и реферальная система.
+
+## Спонсорские задания
+
+Спонсорские задания поддерживают автоматическую проверку подписки в Telegram и ручную модерацию. Для защиты экономики действуют ограничения:
+
+- до 50 000 Coins и 1 000 XP на одного участника;
+- до 1 000 участников в активном задании;
+- общий бюджет активного задания — до 1 000 000 Coins и 100 000 XP.
+
+## Прямые реферальные награды
+
+- **Пригласивший:** 500 будущих токенов за каждого квалифицированного прямого приглашённого.
+- **Приглашённый:** отдельные 500 будущих токенов за присоединение по действительной прямой ссылке.
+- **Второй уровень:** фиксированного бонуса 500 токенов нет.
+
+Прямой реферал квалифицируется после регистрации по реферальной ссылке, установки первого майнера и первого подтверждённого действия: улучшения майнера или базы, получения награды за майнинг либо выполнения спонсорского задания. Один игрок может иметь только одного прямого пригласившего. Дубли, отменённые, недействительные и подозрительные действия могут быть исключены.
+
+Эти суммы учитываются для будущего Token Snapshot и не являются мгновенной выплатой.
+
+## Future Token Snapshot
+
+Дата Snapshot, формула распределения и параметры будущего токена пока не объявлены. При подготовке Snapshot предполагается учитывать подтверждённый вклад и исторический прогресс: развитие аккаунта, майнеры и их улучшения, уровень базы, майнинговые циклы, достижения, задания, сезоны, рейтинги и рефералов.
+
+Coins остаются внутриигровой валютой до отдельного официального запуска токена. Исторические записи прежних игровых режимов сохраняются для непрерывности истории аккаунтов, но сами игровые режимы и их маршруты больше не входят в активный продукт.
 
 ## Stack
+
 - Telegram Mini Apps
-- Cloudflare Workers + Static Assets
-- Cloudflare D1 (database created in the EU)
-- GitHub Actions for deployment
+- Cloudflare Workers
+- Cloudflare D1
+- GitHub Actions
 
-## GitHub setup (one-time)
-Open **Settings → Secrets and variables → Actions** in this repository.
+## GitHub setup
 
-Add repository secrets:
-- `CLOUDFLARE_API_TOKEN` — Cloudflare API token with permission to edit Workers Scripts for this account.
-- `BOT_TOKEN` — token from BotFather for your Telegram bot.
+Открой **Settings → Secrets and variables → Actions** в этом репозитории.
 
-Add repository variable:
-- `CLOUDFLARE_ACCOUNT_ID` = `54a881eb62a72a7244cfb93802b9134d`
+Repository secrets:
+- `CLOUDFLARE_API_TOKEN` — Cloudflare API token с разрешением редактировать Worker Scripts.
+- `BOT_TOKEN` — токен Telegram-бота от BotFather.
 
-After saving, each push to `main` deploys the Worker and static assets and sets the Telegram bot token as a Worker secret. You can also run the workflow manually from the Actions tab.
+Repository variable:
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID.
+
+После настройки GitHub Actions может разворачивать Worker и обновлять его секреты при push в `main`. Также workflow можно запускать вручную из вкладки Actions.
 
 ## Database
-D1 database `crypto-miner-world` has already been created in the EU and the schema has been applied. Database ID is configured in `wrangler.toml`.
 
-## Core 0.1
-Telegram initData validation, starter Coins, player profile, one miner type, three rack slots, server-side purchases and D1 persistence. Without Telegram the page runs in demo mode and does not persist progress.
-
-## Public Roadmap — Token Snapshot
-
-Crypto Miner World is preparing a future Token Snapshot. The exact snapshot date, token allocation formula, and token supply are not announced yet. Coins remain an in-game currency until a separate token launch and distribution process is formally announced.
-
-### Direct referral rewards
-
-- **Inviter:** 500 future tokens for each qualified direct invitee.
-- **Invited player:** 500 future tokens for joining through a valid direct referral.
-- **Second-level referrals:** no fixed 500-token reward.
-
-A direct referral qualifies after the invited player registers through the referral link, installs their first miner, and completes their first in-game action. Duplicate, cancelled, invalid, or suspicious activity may be excluded. Each player can have only one direct inviter.
-
-These are planned future token rewards recorded for the Token Snapshot process, not instant payouts. The exact snapshot date, token allocation process, and any additional rules remain subject to a separate announcement.
-
-### Snapshot accounting — in preparation
-
-The database foundation includes a referral contribution ledger designed to preserve source-event attribution, beneficiary, contributor, referral level, event type, timestamp, and review status. The ledger records raw verified contribution events; it does not calculate token amounts or issue tokens. The final scoring formula and snapshot date remain subject to a separate announcement.
-
+D1 database: `crypto-miner-world`. Схема и исторические данные хранятся в Cloudflare D1. Изменения продукта не должны сбрасывать аккаунты, балансы, историю транзакций, реферальные записи или подтверждённый Snapshot-прогресс.

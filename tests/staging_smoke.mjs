@@ -51,6 +51,8 @@ assert.equal(health.catalogMiners, 5);
 assert.equal(health.testAuthConfigured, true, `Staging test secret must be bound: ${JSON.stringify(health)}`);
 assert.equal(health.testKeyHeaderMatches, true, `Staging test key must be active: ${JSON.stringify(health)}`);
 assert.equal(health.testUserHeaderValid, true, "Synthetic test user ID must pass validation");
+assert.equal(health.telegramTestEnvironment, true, "Staging must use Telegram's dedicated test environment");
+assert.equal(typeof health.telegramBotConfigured, "boolean", "Staging bot readiness must be exposed only as a boolean");
 
 let profile = await request("/api/me");
 console.log("PASS player creation");

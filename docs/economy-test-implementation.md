@@ -1,7 +1,7 @@
 # Economy test implementation
 
 **Branch:** `economy-test-implementation`  
-**Status:** isolated implementation; validation-only workflow; not deployed.  
+**Status:** isolated implementation deployed to a separate staging Worker; staging API smoke tests are being automated.  
 **Production safety:** `main`, the production Worker, production D1, and player data are untouched.
 
 ## Candidate values implemented in this branch
@@ -50,6 +50,16 @@ Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - RU/EN base multiplier descriptions match the candidate values.
 - Sale confirmation reflects the 30% refund.
 
+## Staging isolation
+
+- Staging D1: `crypto-miner-world-staging` (`f9957177-77a8-46ac-9f3b-bddf628a31b0`), EU jurisdiction.
+- Staging Worker: `crypto-miner-world-staging` at `https://crypto-miner-world-staging.muradguseinov500.workers.dev`.
+- Wrangler config: `wrangler.staging.toml`; it binds only to the staging D1.
+- The staging Worker has no `BOT_TOKEN` secret and no Cron schedules. Telegram webhook requests are disabled there.
+- `ENVIRONMENT=staging` enables a synthetic test identity only when a short-lived secret-gated request header is present. The workflow generates the secret, stores it as a Worker secret, runs tests, and masks it from logs. Synthetic IDs are unique per workflow run; staging test accounts start with 100,000 test Coins.
+- Public health endpoint: `/__staging/health` (read-only counts only). The protected test endpoint advances a synthetic user's mining cycle for manual-claim tests.
+- No production player, transaction, referral, Snapshot, Telegram payment, or secret data was copied to staging.
+
 ## Validation
 
 - A dedicated GitHub Actions workflow runs only syntax checks and tests. It does not run Wrangler or deploy.
@@ -57,7 +67,8 @@ Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - Migration SQL was syntax-checked against a disposable in-memory SQLite schema with sample old-cycle data. The old effective rate was snapshotted before catalog updates, and claim-ready rows were left without an active-cycle snapshot.
 - The validation-only GitHub Actions run for commit `b48c3454a48912ddf78a77b3ea953631d1488f6a` completed successfully: Worker syntax, Mini App syntax, and all Python regression tests passed.
 - The migration was additionally executed against an in-memory SQLite fixture with one active legacy cycle and one claim-ready player; the old hourly rate was preserved and the claim-ready row was not given an active-cycle snapshot.
-- A separate Cloudflare D1 staging database has now been created. Its schema (35 application tables, 29 indexes, 2 triggers) and five-row miner catalog were copied from production structure/configuration only; no player or transaction data was copied. Migration `0003_economy_test.sql` was applied successfully. Staging verification: 5 miners, 0 players, 0 transactions, 0 miner instances; the `mining_cycle_rate` column exists.
+- A separate Cloudflare D1 staging database has been created. Its schema (35 application tables, 29 indexes, 2 triggers) and five-row miner catalog were copied from production structure/configuration only; no player or transaction data was copied. Migration `0003_economy_test.sql` was applied successfully. Before the first API smoke test, staging verification showed 5 miners, 0 players, 0 transactions, 0 miner instances; the `mining_cycle_rate` column exists.
+- The staging Worker was deployed successfully by GitHub Actions and its Cloudflare configuration was verified: D1 binding points to the staging UUID, only staging vars are present, there are no secret bindings, and there are no Cron schedules. The first deployment did not include a Telegram bot token.
 
 ## Release blockers
 

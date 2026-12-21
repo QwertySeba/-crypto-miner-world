@@ -62,9 +62,9 @@ instance = pixel.instances.find((item) => Number(item.instance_id) === instanceI
 assert.ok(Math.abs(Number(instance.incomePerHour) - 8.70912) < 0.00001, "L1 Pixel income with L2 base should include both multipliers");
 
 await request("/__staging/test/advance-cycle", "POST", {});
-const claim = await request("/api/mining/claim", "POST", {});
-assert.equal(claim.success, true, "Manual four-hour claim should complete");
-assert.ok(Number(claim.reward) > 0, "Manual claim should credit a positive reward");
+const coinsBeforeClaim = Number(profile.coins);
+const claimedProfile = await request("/api/mining/claim", "POST", {});
+assert.ok(Number(claimedProfile.coins) > coinsBeforeClaim, "Manual four-hour claim should credit a positive reward");
 
 const sold = await request("/api/miner/sell", "POST", { instance_id: instanceId });
 assert.equal(Number(sold.sale.refund), 150, "Pixel sale should refund 30% of its 500 Coin base price");

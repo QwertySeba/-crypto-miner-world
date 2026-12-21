@@ -11,3 +11,6 @@ not_found_handling = "single-page-application"
 binding = "DB"
 database_name = "crypto-miner-world"
 database_id = "0698cbe6-dba4-452d-9ab0-2dfe8996a06a"
+
+[vars]
+PROGRESS_OUTBOX_ENABLED = "1"

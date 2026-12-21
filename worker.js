@@ -382,7 +382,7 @@ export default{async fetch(req,env){
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','coins',?,?)").bind(id,-miner.price,minerId).run();
     await recordReferralContribution(env,id,"miner-purchase:"+nonce,"miner_purchase",1);
     await recordSnapshotProgress(env,id,"miner-purchase:"+nonce,"miner_purchased",1,{miner_id:minerId,price:miner.price});
-    if(minerId==="pixel-miner-legendary"||minerId==="pixel-miner-mythic")await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
+    // Auto-claim is unlocked only by its own lifetime Stars invoice.
     await env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=?").bind(id).run();
     return json(await player(env,u));
    }

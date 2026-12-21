@@ -11,6 +11,10 @@ on:
       - '.github/workflows/deploy-staging.yml'
   workflow_dispatch:
 
+concurrency:
+  group: cmw-staging-deploy
+  cancel-in-progress: true
+
 jobs:
   deploy-staging:
     runs-on: ubuntu-latest

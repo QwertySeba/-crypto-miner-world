@@ -37,7 +37,7 @@ jobs:
       - name: Configure optional isolated staging Telegram bot
         run: |
           if [ -n "$STAGING_BOT_TOKEN" ]; then
-            printf '%s\\n' "$STAGING_BOT_TOKEN" | npx wrangler secret put BOT_TOKEN --config wrangler.staging.toml
+            printf '%s\n' "$STAGING_BOT_TOKEN" | npx wrangler secret put BOT_TOKEN --config wrangler.staging.toml
           else
             npx wrangler secret delete BOT_TOKEN --config wrangler.staging.toml || true
           fi

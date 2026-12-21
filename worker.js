@@ -624,6 +624,11 @@ export default{async fetch(req,env){
       if(statements.length)await env.DB.batch(statements);
      }catch(e){await env.DB.prepare("DELETE FROM sponsor_task_claims WHERE task_id=? AND telegram_id=?").bind(taskId,id).run();throw e}
     }
+    if(claimStatus==="approved"){
+     await recordReferralContribution(env,id,"sponsor-task:"+taskId+":"+id,"sponsor_task:"+taskId,Number(task.reward_xp||task.reward_coins||1));
+     await recordSnapshotProgress(env,id,"sponsor-task:"+taskId+":"+id,"sponsor_task_approved",Number(task.reward_xp||task.reward_coins||1),{task_id:taskId,reward_coins:task.reward_coins,reward_xp:task.reward_xp,verification:"telegram_member"});
+     try{await updateSnapshotScore(env,id)}catch(error){console.error("snapshot_score_update_failed",String(error))}
+    }
     return json({success:true,status:claimStatus,reward:task.reward_coins,xp:task.reward_xp,task_id:taskId});
    }
    if(url.pathname==="/api/tasks/claim"&&req.method==="POST"){

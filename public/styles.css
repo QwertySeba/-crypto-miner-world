@@ -53,3 +53,17 @@
 .auto-claim-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:13px;padding:12px;border:1px solid #655c9b;border-radius:11px;background:linear-gradient(110deg,#25294d,#20233c)}.auto-claim-row>div{display:grid;gap:4px;min-width:0}.auto-claim-row b{font-size:11px;letter-spacing:1px;color:#d4c7ff}.auto-claim-row small{font-size:9px;line-height:1.35;color:#aeb4d4}
 .auto-claim-btn{flex-shrink:0;border:1px solid #a48aff;border-radius:9px;padding:11px 13px;background:linear-gradient(110deg,#7657df,#9b6aff);color:#fff;font-size:11px;font-weight:1000;box-shadow:0 4px 16px #805cff44}
 .mining-footnote{font-size:9px;line-height:1.45;color:#8fa4c2;margin:10px 2px 0}@media(max-width:380px){.mining-timer{font-size:30px}.mining-cycle-card{padding:14px}}
+
+/* Consistent visual polish across the game */
+.hero,.room,.earnings,.miner-card,.game-card,.task-card,.profile-hero,.profile-progression,.profile-details,.profile-note,.rating-prize,.season-panel,.referral-panel,.feature-card,.leader-row{box-shadow:0 9px 24px #02071255,inset 0 1px #ffffff08}
+.miner-card,.task-card,.inventory-item,.feature-card,.leader-row,.achievement-card{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.miner-card:active,.task-card:active,.inventory-item:active{transform:translateY(-1px)}
+button{transition:filter .15s ease,transform .15s ease,box-shadow .15s ease}
+button:active:not(:disabled){filter:brightness(1.13);transform:translateY(1px)}
+button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
+.hero{background:linear-gradient(112deg,#183654,#20284b 66%,#30315f);border-color:#42658b}
+.stat{background:linear-gradient(145deg,#1d304d,#121f34);border-color:#3a5478}
+.section-title{color:#d8e6fa}
+.achievement-card.unlocked{box-shadow:0 0 18px #42d4a010}
+.bottom-nav{box-shadow:0 -10px 28px #02071266}
+@media(prefers-reduced-motion:reduce){button,.miner-card,.task-card,.inventory-item{transition:none!important}}

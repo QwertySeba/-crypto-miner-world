@@ -522,16 +522,15 @@ export default{async fetch(req,env){
     if(!membership?.ok)return json({error:"Telegram не разрешил проверить канал. Проверь, что бот @CryptoMinerWorld_bot добавлен администратором канала."},502);
     const member=membership.result||{},isMember=["member","administrator","creator"].includes(member.status)||(member.status==="restricted"&&member.is_member===true);
     if(!isMember)return json({error:"Подписка не найдена. Подпишись на @crypto_miner_world и нажми «Проверить» ещё раз."},403);
-    const inserted=await env.DB.prepare("INSERT OR IGNORE INTO social_task_claims(telegram_id,task_id,reward_coins,reward_xp) VALUES(?,?,1000,25)").bind(id,task).run();
-    if(!inserted.meta?.changes)return json({error:"Награда за подписку уже получена"},409);
-    try{
-     await env.DB.batch([
-      env.DB.prepare("UPDATE players SET coins=coins+1000 WHERE telegram_id=?").bind(id),
-      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'social_task_reward','coins',1000,'telegram_channel')").bind(id),
-      env.DB.prepare("UPDATE players SET xp=xp+25 WHERE telegram_id=?").bind(id),
-      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'social_task_reward','xp',25,'telegram_channel')").bind(id)
-     ]);
-    }catch(e){await env.DB.prepare("DELETE FROM social_task_claims WHERE telegram_id=? AND task_id=?").bind(id,task).run();throw e}
+    const granted=await env.DB.batch([
+     env.DB.prepare("INSERT OR IGNORE INTO social_task_claims(telegram_id,task_id,reward_coins,reward_xp) VALUES(?,?,1000,25)").bind(id,task),
+     env.DB.prepare("UPDATE players SET coins=coins+1000 WHERE telegram_id=? AND changes()>0").bind(id),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'social_task_reward','coins',1000,'telegram_channel' WHERE changes()>0").bind(id),
+     env.DB.prepare("UPDATE players SET xp=xp+25 WHERE telegram_id=? AND changes()>0").bind(id),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'social_task_reward','xp',25,'telegram_channel' WHERE changes()>0").bind(id)
+    ]);
+    if(!granted[0]?.meta?.changes)return json({error:"Награда за подписку уже получена"},409);
+    if(!granted[1]?.meta?.changes||!granted[2]?.meta?.changes||!granted[3]?.meta?.changes||!granted[4]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду. Обратитесь в поддержку."},500);
     await recordXpEvents(env,id,25);await recordReferralContribution(env,id,"social-task:"+task,"social_task:"+task,25);await recordSnapshotProgress(env,id,"social-task:"+task,"social_task_completed",25,{task_id:task,reward_coins:1000});
     return json({success:true,reward:1000,xp:25,task_id:task,profile:await player(env,u)});
    }
@@ -680,11 +679,16 @@ export default{async fetch(req,env){
     if(task==="mining_setup"){reward=50;const q=await env.DB.prepare("SELECT COALESCE(SUM(quantity),0) quantity FROM inventory WHERE telegram_id=?").bind(id).first();available=(q.quantity||0)>0}
     if(!reward)return json({error:"Неизвестное задание"},400);
     if(!available)return json({error:"Сначала выполни условие задания"},409);
-    const inserted=await env.DB.prepare("INSERT OR IGNORE INTO daily_claims(telegram_id,claim_date,task_id,reward) VALUES(?,?,?,?)").bind(id,day,task,reward).run();
-    if(!inserted.meta?.changes)return json({error:"Награда за сегодня уже получена"},409);
-    await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,id).run();
-    await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'task_reward','coins',?,?)").bind(id,reward,task).run();
-    await env.DB.prepare("UPDATE players SET xp=xp+10 WHERE telegram_id=?").bind(id).run();await recordXpEvents(env,id,10);
+    const granted=await env.DB.batch([
+     env.DB.prepare("INSERT OR IGNORE INTO daily_claims(telegram_id,claim_date,task_id,reward) VALUES(?,?,?,?)").bind(id,day,task,reward),
+     env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=? AND changes()>0").bind(reward,id),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'task_reward','coins',?,? WHERE changes()>0").bind(id,reward,task),
+     env.DB.prepare("UPDATE players SET xp=xp+10 WHERE telegram_id=? AND changes()>0").bind(id),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'task_reward','xp',10,? WHERE changes()>0").bind(id,task)
+    ]);
+    if(!granted[0]?.meta?.changes)return json({error:"Награда за сегодня уже получена"},409);
+    if(!granted[1]?.meta?.changes||!granted[2]?.meta?.changes||!granted[3]?.meta?.changes||!granted[4]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду. Обратитесь в поддержку."},500);
+    await recordXpEvents(env,id,10);
     await recordReferralContribution(env,id,"daily-task:"+day+":"+task,"daily_task:"+task,10);await recordSnapshotProgress(env,id,"daily-task:"+day+":"+task,"daily_task_claimed",reward,{task_id:task});
     return json({success:true,reward,task_id:task,profile:await player(env,u)});
    }

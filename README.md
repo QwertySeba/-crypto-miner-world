@@ -30,16 +30,15 @@ Telegram initData validation, starter Coins, player profile, one miner type, thr
 
 Crypto Miner World is preparing a future Token Snapshot. The exact snapshot date, token allocation formula, and token supply are not announced yet. Coins remain an in-game currency until a separate token launch and distribution process is formally announced.
 
-### Referral contribution
+### Direct referral rewards
 
-The future referral-token pool is planned to be allocated across two referral levels:
+- **Inviter:** 500 future tokens for each qualified direct invitee.
+- **Invited player:** 500 future tokens for joining through a valid direct referral.
+- **Second-level referrals:** no fixed 500-token reward.
 
-- **Level 1 — direct referrals: 70%** of the referral pool.
-- **Level 2 — referrals invited by your direct referrals: 30%** of the referral pool.
+A direct referral qualifies after the invited player registers through the referral link, installs their first miner, and completes their first in-game action. Duplicate, cancelled, invalid, or suspicious activity may be excluded. Each player can have only one direct inviter.
 
-A player's referral contribution will be assessed using verified activity and account progression before the Snapshot, not only the number of invited accounts. Invalid, duplicate, cancelled, or suspicious activity may be excluded. Each player can have only one direct referrer.
-
-Referral-token allocation is separate from the player's personal Snapshot Score. This is a future distribution plan, not an instant token reward or a guarantee of a fixed token amount.
+These are planned future token rewards recorded for the Token Snapshot process, not instant payouts. The exact snapshot date, token allocation process, and any additional rules remain subject to a separate announcement.
 
 ### Snapshot accounting — in preparation
 

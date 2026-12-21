@@ -154,3 +154,26 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 @keyframes powerRail{0%,100%{opacity:.25;filter:brightness(.8)}50%{opacity:.85;filter:brightness(1.6)}}
 @keyframes powerFlow{0%{background-position:0 0;opacity:.25}50%{opacity:.8}100%{background-position:200px 0;opacity:.25}}
 @media(prefers-reduced-motion:reduce){.room:before,.room:after,.rack:after,.slot.filled:after,.rack-base i{animation:none!important}}
+
+/* Persistent base progression card and five visual base tiers */
+.base-upgrade-card{margin:12px 0 16px;padding:14px;border:1px solid #345779;border-radius:14px;background:linear-gradient(145deg,#172b43,#101c30);box-shadow:0 10px 24px #02071255}
+.base-upgrade-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.base-upgrade-head h3{margin:5px 0;font-size:17px;color:#e8f7ff}
+.base-upgrade-head p{margin:0;color:#9eb4d1;font-size:11px;line-height:1.4}
+.base-level-mark{width:48px;height:48px;display:grid;place-items:center;flex-shrink:0;border:1px solid #6bdcf4;border-radius:12px;background:#102e43;color:#9cf2ff;font-weight:900;box-shadow:0 0 18px #42c9ef33}
+.base-level-track{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:14px 0 11px}
+.base-level-track span{height:5px;border-radius:8px;background:#304158}
+.base-level-track span.active{background:linear-gradient(90deg,#3ec7e8,#8b8cff);box-shadow:0 0 8px #51d9f766}
+.base-upgrade-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.base-upgrade-foot small{font-size:9px;color:#8fa7c5}
+.base-upgrade-btn{border:1px solid #49c9df;border-radius:9px;padding:10px 13px;background:linear-gradient(110deg,#12617a,#394e9c);color:#fff;font-size:10px;font-weight:900}
+.base-upgrade-btn:disabled{opacity:.45}
+.base-max{font-size:10px;color:#9be7bf}
+.room.base-level-2{border-color:#48dff5;box-shadow:inset 0 0 55px #39dfff18,0 0 16px #39dfff22}
+.room.base-level-2 .rack{border-color:#5bdff1}
+.room.base-level-3{border-color:#9b83ff;box-shadow:inset 0 0 65px #8b68ff25,0 0 18px #8b68ff33}
+.room.base-level-3 .rack{border-color:#9b83ff}
+.room.base-level-4{border-color:#e5bd69;box-shadow:inset 0 0 65px #e5bd6925,0 0 20px #e5bd6944}
+.room.base-level-4 .rack{border-color:#d8b15d;box-shadow:0 12px 0 #090f19,0 0 28px #d8b15d44}
+.room.base-level-5{border-color:#d28cff;box-shadow:inset 0 0 75px #a45bff30,0 0 24px #c875ff55}
+.room.base-level-5 .rack{border-color:#d28cff;box-shadow:0 12px 0 #090f19,0 0 34px #c875ff66}

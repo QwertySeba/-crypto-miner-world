@@ -155,8 +155,11 @@ async function recordXpEvents(env,id,amount){
  if(season?.season_id)await env.DB.prepare("INSERT INTO season_xp_events(season_id,telegram_id,amount,created_at) VALUES(?,?,?,unixepoch())").bind(season.season_id,String(id),xp).run();
 }
 async function awardDailyXp(env,id){
- const day=new Date().toISOString().slice(0,10),r=await env.DB.prepare("INSERT OR IGNORE INTO daily_xp_awards(telegram_id,award_date,amount) VALUES(?,?,5)").bind(id,day).run();
- if(r.meta?.changes){await env.DB.prepare("UPDATE players SET xp=xp+5 WHERE telegram_id=?").bind(id).run();await recordXpEvents(env,id,5);}
+ const day=new Date().toISOString().slice(0,10),r=await env.DB.batch([
+  env.DB.prepare("INSERT OR IGNORE INTO daily_xp_awards(telegram_id,award_date,amount) VALUES(?,?,5)").bind(id,day),
+  env.DB.prepare("UPDATE players SET xp=xp+5 WHERE telegram_id=? AND changes()>0").bind(id)
+ ]);
+ if(r[0]?.meta?.changes&&r[1]?.meta?.changes)await recordXpEvents(env,id,5);
 }
 async function syncAchievements(env,id){
  const inv=await env.DB.prepare("SELECT COALESCE((SELECT SUM(quantity) FROM inventory WHERE telegram_id=?),0) quantity,COALESCE((SELECT SUM(m.power+mi.upgrade_level*5) FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id WHERE mi.telegram_id=?),0) power,COALESCE((SELECT SUM(upgrade_level) FROM miner_instances WHERE telegram_id=?),0) upgrades,(SELECT base_level FROM players WHERE telegram_id=?) base_level").bind(id,id,id,id).first();
@@ -180,7 +183,18 @@ async function syncAchievements(env,id){
   {id:"games_10",title:"Аркадный ветеран",description:"Историческое достижение за прежний игровой режим.",xp:75,coins:500,legacy:true,ok:false},
   {id:"games_100",title:"Мастер реакции",description:"Историческое достижение за прежний игровой режим.",xp:200,coins:1250,legacy:true,ok:false}
  ];
- for(const a of defs){if(!a.ok)continue;const r=await env.DB.prepare("INSERT OR IGNORE INTO player_achievements(telegram_id,achievement_id,reward_xp,reward_coins) VALUES(?,?,?,?)").bind(id,a.id,a.xp,a.coins).run();if(r.meta?.changes){await env.DB.prepare("UPDATE players SET xp=xp+?,coins=coins+? WHERE telegram_id=?").bind(a.xp,a.coins,id).run();await recordXpEvents(env,id,a.xp);await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'achievement_reward','coins',?,?)").bind(id,a.coins,a.id).run();await recordSnapshotProgress(env,id,"achievement:"+a.id,"achievement_unlocked",1,{achievement_id:a.id,reward_xp:a.xp,reward_coins:a.coins});}}
+ for(const a of defs){
+  if(!a.ok)continue;
+  const granted=await env.DB.batch([
+   env.DB.prepare("INSERT OR IGNORE INTO player_achievements(telegram_id,achievement_id,reward_xp,reward_coins) VALUES(?,?,?,?)").bind(id,a.id,a.xp,a.coins),
+   env.DB.prepare("UPDATE players SET xp=xp+?,coins=coins+? WHERE telegram_id=? AND changes()>0").bind(a.xp,a.coins,id),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'achievement_reward','coins',?,? WHERE changes()>0").bind(id,a.coins,a.id)
+  ]);
+  if(granted[0]?.meta?.changes&&granted[1]?.meta?.changes&&granted[2]?.meta?.changes){
+   await recordXpEvents(env,id,a.xp);
+   await recordSnapshotProgress(env,id,"achievement:"+a.id,"achievement_unlocked",1,{achievement_id:a.id,reward_xp:a.xp,reward_coins:a.coins});
+  }
+ }
  return defs;
 }
 async function recordSnapshotProgress(env,id,eventKey,eventType,metricValue=1,metadata={}){

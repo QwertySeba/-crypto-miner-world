@@ -33,7 +33,7 @@ for (let attempt = 0; attempt < 12; attempt++) {
     });
     assert.equal(healthResponse.status, 200, "Staging health endpoint must be available");
     health = await healthResponse.json();
-    if (health.testAuthConfigured) break;
+    if (health.testAuthConfigured && health.testKeyHeaderMatches && health.testUserHeaderValid) break;
   } catch (error) {
     healthError = String(error);
   }
@@ -44,6 +44,8 @@ assert.equal(health.environment, "staging");
 assert.equal(health.database, "connected");
 assert.equal(health.catalogMiners, 5);
 assert.equal(health.testAuthConfigured, true, `Staging test secret must be bound: ${JSON.stringify(health)}`);
+assert.equal(health.testKeyHeaderMatches, true, `Staging test key must be active: ${JSON.stringify(health)}`);
+assert.equal(health.testUserHeaderValid, true, "Synthetic test user ID must pass validation");
 
 let profile = await request("/api/me");
 console.log("PASS player creation");

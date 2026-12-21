@@ -35,7 +35,7 @@
 - Preserved existing atomic D1 batches and concurrency guards.
 
 ### Active-cycle protection
-Migration `0002_economy_test.sql` adds nullable `players.mining_cycle_rate` and snapshots each unsettled player's old effective hourly rate before updating the miner catalog.
+Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and snapshots each unsettled player's old effective hourly rate before updating the miner catalog.
 - The snapshot applies to all unsettled cycles, including overdue cycles not yet marked claim-ready.
 - Auto-claim and manual claim clear the snapshot only after the old cycle has been settled.
 - Equipment-change settlement clears the snapshot after crediting elapsed time at the old rate.
@@ -57,12 +57,12 @@ Migration `0002_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - Migration SQL was syntax-checked against a disposable in-memory SQLite schema with sample old-cycle data. The old effective rate was snapshotted before catalog updates, and claim-ready rows were left without an active-cycle snapshot.
 - The validation-only GitHub Actions run for commit `b48c3454a48912ddf78a77b3ea953631d1488f6a` completed successfully: Worker syntax, Mini App syntax, and all Python regression tests passed.
 - The migration was additionally executed against an in-memory SQLite fixture with one active legacy cycle and one claim-ready player; the old hourly rate was preserved and the claim-ready row was not given an active-cycle snapshot.
-- A real Cloudflare staging D1/Worker integration test remains outstanding because no separate staging database is configured in this repository.
+- A separate Cloudflare D1 staging database has now been created. Its schema (35 application tables, 29 indexes, 2 triggers) and five-row miner catalog were copied from production structure/configuration only; no player or transaction data was copied. Migration `0003_economy_test.sql` was applied successfully. Staging verification: 5 miners, 0 players, 0 transactions, 0 miner instances; the `mining_cycle_rate` column exists.
 
 ## Release blockers
 
 1. Create or designate a separate staging D1 database and bind it only to a staging Worker.
-2. Apply migration `0002_economy_test.sql` to that staging database once.
+2. Apply migration `0003_economy_test.sql` to that staging database once.
 3. Exercise purchase, sale, miner upgrade, base upgrade, manual claim, Auto-claim, and overdue-cycle scenarios.
 4. Verify balances, transaction counts, miner instance IDs, XP, referral history, and Snapshot records remain intact.
 5. Review inflation and Coin-sink assumptions.

@@ -45,8 +45,8 @@ Migration `0002_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 
 ### Mini App
 - Inventory uses server-returned income, upgrade cost, and sale refund.
-- Inventory shows next-upgrade payback.
-- Base card shows next-base-upgrade payback.
+- Inventory shows next-upgrade payback in active mining hours and reference days at 16 active hours/day.
+- Base card shows next-base-upgrade payback in active mining hours and reference days at 16 active hours/day.
 - RU/EN base multiplier descriptions match the candidate values.
 - Sale confirmation reflects the 30% refund.
 
@@ -55,7 +55,9 @@ Migration `0002_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - A dedicated GitHub Actions workflow runs only syntax checks and tests. It does not run Wrangler or deploy.
 - Python regression tests cover catalog non-regression, multiplier levels, upgrade pricing, base pricing, mature-farm income, active-cycle protection, and UI/server contract.
 - Migration SQL was syntax-checked against a disposable in-memory SQLite schema with sample old-cycle data. The old effective rate was snapshotted before catalog updates, and claim-ready rows were left without an active-cycle snapshot.
-- A real staging D1 integration test remains outstanding because no separate staging database is configured in this repository.
+- The validation-only GitHub Actions run for commit `b48c3454a48912ddf78a77b3ea953631d1488f6a` completed successfully: Worker syntax, Mini App syntax, and all Python regression tests passed.
+- The migration was additionally executed against an in-memory SQLite fixture with one active legacy cycle and one claim-ready player; the old hourly rate was preserved and the claim-ready row was not given an active-cycle snapshot.
+- A real Cloudflare staging D1/Worker integration test remains outstanding because no separate staging database is configured in this repository.
 
 ## Release blockers
 

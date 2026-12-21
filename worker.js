@@ -33,11 +33,13 @@ async function processMiningCycle(env,id){
   const total=Number(p.mining_claim_ready)===1?Number(p.mining_claimable_coins||0):14400*rate+Number(p.mining_remainder||0);
   const reward=Number(p.mining_claim_ready)===1?total:Math.floor(total);
   const remainder=Number(p.mining_claim_ready)===1?Number(p.mining_remainder||0):total-reward;
-  const upd=await env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_claimable_coins=0,mining_claim_ready=0 WHERE telegram_id=? AND auto_claim=1 AND mining_cycle_ends_at<=?").bind(reward,remainder,now,now+14400,id,now).run();
-  if(upd.meta?.changes&&reward>0){
-   await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_auto_claim','coins',?,'4h_cycle')").bind(id,reward).run();
-   await recordReferralContribution(env,id,"mining-auto-claim:"+now,"mining_claim",reward,now);
-   await recordSnapshotProgress(env,id,"mining-auto-claim:"+now,"mining_claimed",reward,{auto_claim:true,cycle_start:now-14400});
+  const applied=await env.DB.batch([
+   env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_claimable_coins=0,mining_claim_ready=0 WHERE telegram_id=? AND auto_claim=1 AND mining_cycle_ends_at<=?").bind(reward,remainder,now,now+14400,id,now),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_auto_claim','coins',?,'4h_cycle' WHERE changes()>0 AND ?>0").bind(id,reward,reward)
+  ]);
+  if(applied[0]?.meta?.changes&&reward>0){
+   await recordReferralContribution(env,id,"mining-auto-claim:"+String(p.mining_cycle_ends_at),"mining_claim",reward,Number(p.mining_cycle_ends_at));
+   await recordSnapshotProgress(env,id,"mining-auto-claim:"+String(p.mining_cycle_ends_at),"mining_claimed",reward,{auto_claim:true,cycle_start:Number(p.mining_cycle_ends_at)-14400});
   }
   return;
  }
@@ -97,8 +99,15 @@ async function handleTelegramUpdate(req,env){
   const payment=await env.DB.prepare("SELECT id,telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
   if(!payment||payment.status!=="pending"||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
   if(payload.startsWith("autoclaim:")){
-   const marked=await env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
-   if(marked.meta?.changes)await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
+   // Payment confirmation and lifetime entitlement must commit together.
+   const activated=await env.DB.batch([
+    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id),
+    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='paid' AND charge_id=?)").bind(id,payload,id,charge)
+   ]);
+   if(!activated[1]?.meta?.changes){
+    const existing=await env.DB.prepare("SELECT auto_claim FROM players WHERE telegram_id=?").bind(id).first();
+    if(Number(existing?.auto_claim)!==1)return json({error:"Не удалось активировать Auto-claim. Платёж требует проверки."},500);
+   }
    return json({ok:true});
   }
   if(payload.startsWith("miner:")){
@@ -358,9 +367,16 @@ export default{async fetch(req,env){
     const p=await env.DB.prepare("SELECT mining_claim_ready,mining_claimable_coins FROM players WHERE telegram_id=?").bind(id).first();
     if(!p||Number(p.mining_claim_ready)!==1)return json({error:"Четырёхчасовой цикл ещё не завершён."},409);
     const reward=Number(p.mining_claimable_coins||0),now=Math.floor(Date.now()/1000);
-    const upd=await env.DB.prepare("UPDATE players SET coins=coins+?,mining_claimable_coins=0,mining_claim_ready=0,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND mining_claim_ready=1").bind(reward,now,now+14400,id).run();
-    if(!upd.meta?.changes)return json({error:"Награда уже была забрана."},409);
-    if(reward>0){await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_claim','coins',?,'4h_cycle')").bind(id,reward).run();await recordReferralContribution(env,id,"mining-claim:"+now,"mining_claim",reward,now);await recordSnapshotProgress(env,id,"mining-claim:"+now,"mining_claimed",reward,{cycle_start:now-14400});}
+    const applied=await env.DB.batch([
+     env.DB.prepare("UPDATE players SET coins=coins+?,mining_claimable_coins=0,mining_claim_ready=0,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND mining_claim_ready=1").bind(reward,now,now+14400,id),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_claim','coins',?,'4h_cycle' WHERE changes()>0 AND ?>0").bind(id,reward,reward)
+    ]);
+    if(!applied[0]?.meta?.changes)return json({error:"Награда уже была забрана."},409);
+    if(reward>0){
+     const cycleKey=String(Number(p.mining_cycle_ends_at||now)-14400);
+     await recordReferralContribution(env,id,"mining-claim:"+cycleKey,"mining_claim",reward,Number(p.mining_cycle_ends_at||now));
+     await recordSnapshotProgress(env,id,"mining-claim:"+cycleKey,"mining_claimed",reward,{cycle_start:Number(p.mining_cycle_ends_at||now)-14400});
+    }
     return json(await player(env,u));
    }
    if(url.pathname==="/api/auto-claim/invoice"&&req.method==="POST"){

@@ -51,7 +51,7 @@ assert.ok(Math.abs(Number(instance.incomePerHour) - 7.776) < 0.000001, "L1 Pixel
 profile = await request("/api/base/upgrade", "POST", {});
 assert.equal(Number(profile.base.level), 2);
 assert.equal(Number(profile.base.incomeMultiplier), 1.12);
-assert.equal(Number(profile.base.nextCost), 0, "Next base cost should be zero only if base maxed; check returned level-specific fields");
+assert.equal(Number(profile.base.nextCost), 1000, "L2 to L3 base upgrade should use the 1,000 Coin minimum");
 pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
 instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
 assert.ok(Math.abs(Number(instance.incomePerHour) - 8.70912) < 0.00001, "L1 Pixel income with L2 base should include both multipliers");

@@ -238,8 +238,12 @@ async function settleWeeklyRewards(env){
  const winners=await env.DB.prepare("SELECT e.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,SUM(e.amount) score FROM xp_events e JOIN players p ON p.telegram_id=e.telegram_id WHERE e.week_key=? GROUP BY e.telegram_id ORDER BY score DESC,e.telegram_id ASC LIMIT 3").bind(previous.week_key).all();
  const prizes=[2500,1500,1000];
  for(let i=0;i<(winners.results||[]).length;i++){
-  const winner=winners.results[i],reward=prizes[i],paid=await env.DB.prepare("INSERT OR IGNORE INTO weekly_rewards(week_key,telegram_id,rank,reward_coins) VALUES(?,?,?,?)").bind(previous.week_key,winner.telegram_id,i+1,reward).run();
-  if(paid.meta?.changes){await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,winner.telegram_id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'weekly_reward','coins',?,?)").bind(winner.telegram_id,reward,previous.week_key+':rank-'+(i+1)).run();}
+  const winner=winners.results[i],reward=prizes[i];
+  await env.DB.batch([
+   env.DB.prepare("INSERT OR IGNORE INTO weekly_rewards(week_key,telegram_id,rank,reward_coins) VALUES(?,?,?,?)").bind(previous.week_key,winner.telegram_id,i+1,reward),
+   env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=? AND changes()=1").bind(reward,winner.telegram_id),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'weekly_reward','coins',?,? WHERE changes()=1").bind(winner.telegram_id,reward,previous.week_key+':rank-'+(i+1))
+  ]);
  }
 }
 async function recordReferralContribution(env,beneficiaryId,eventKey,eventType,metricValue=1,occurredAt=Math.floor(Date.now()/1000)){
@@ -273,7 +277,13 @@ async function awardQualifiedReferralTokens(env,invitedId){
 async function settleMonthlyReferralRewards(env){
  const period=await env.DB.prepare("SELECT strftime('%Y-%m',date('now','start of month','-1 day')) month_key,unixepoch(date('now','start of month','-1 month')) start_ts,unixepoch(date('now','start of month')) end_ts").first();if(!period?.month_key||!period.start_ts||!period.end_ts)return;
  const winners=await env.DB.prepare("SELECT rp.referred_by telegram_id,COUNT(DISTINCT rp.telegram_id) active_referrals FROM referral_profiles rp WHERE rp.referred_by IS NOT NULL AND EXISTS(SELECT 1 FROM referral_contribution_events re WHERE re.contributor_id=rp.telegram_id AND re.status='confirmed' AND re.occurred_at>=? AND re.occurred_at<? AND re.event_type IN ('miner_upgrade','base_upgrade','mining_claim')) GROUP BY rp.referred_by ORDER BY active_referrals DESC,rp.referred_by ASC LIMIT 3").bind(period.start_ts,period.end_ts).all(),rewards=[2500,1500,1000],now=Math.floor(Date.now()/1000);
- for(let i=0;i<(winners.results||[]).length;i++){const winner=winners.results[i],reward=rewards[i],ins=await env.DB.prepare("INSERT OR IGNORE INTO monthly_referral_rewards(month_key,telegram_id,rank,active_referrals,reward_coins,paid_at) VALUES(?,?,?,?,?,?)").bind(period.month_key,winner.telegram_id,i+1,winner.active_referrals,reward,now).run();if(ins.meta?.changes){await env.DB.batch([env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,winner.telegram_id),env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'referral_monthly_reward','coins',?,?)").bind(winner.telegram_id,reward,period.month_key+":rank-"+(i+1))]);}}
+ for(let i=0;i<(winners.results||[]).length;i++){const winner=winners.results[i],reward=rewards[i];
+  await env.DB.batch([
+   env.DB.prepare("INSERT OR IGNORE INTO monthly_referral_rewards(month_key,telegram_id,rank,active_referrals,reward_coins,paid_at) VALUES(?,?,?,?,?,?)").bind(period.month_key,winner.telegram_id,i+1,winner.active_referrals,reward,now),
+   env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=? AND changes()=1").bind(reward,winner.telegram_id),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'referral_monthly_reward','coins',?,? WHERE changes()=1").bind(winner.telegram_id,reward,period.month_key+":rank-"+(i+1))
+  ]);
+ }
 }
 async function settleSeason(env){
  const now=Math.floor(Date.now()/1000);

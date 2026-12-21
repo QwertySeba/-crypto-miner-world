@@ -84,11 +84,11 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 @media(min-width:500px){.room{height:280px}.slot{height:64px}}
 
 /* Compact 10-bay mining rack */
-.slots{grid-template-columns:repeat(5,48px);justify-content:center;gap:5px}
-.slot{width:48px;height:42px;padding:0;font-size:16px;border-radius:4px}
-.room{height:224px}
-.rack{width:90%;padding:8px 7px 0;border-width:3px}
-.rack-top{margin-bottom:6px;font-size:7px}
-.rack-base{margin:8px -7px 0;height:9px}
-@media(min-width:500px){.room{height:240px}.slot{width:52px;height:46px}}
-@media(max-width:360px){.slots{grid-template-columns:repeat(5,43px);gap:4px}.slot{width:43px;height:39px}}
+.slots{grid-template-columns:repeat(5,38px);justify-content:center;gap:4px}
+.slot{width:38px;height:34px;min-width:0;padding:0;font-size:13px;border-radius:4px}
+.room{height:190px}
+.rack{width:86%;padding:6px 5px 0;border-width:2px}
+.rack-top{margin-bottom:4px;font-size:6px}
+.rack-base{margin:6px -5px 0;height:7px}
+@media(min-width:500px){.slots{grid-template-columns:repeat(5,42px)}.slot{width:42px;height:37px}.room{height:205px}}
+@media(max-width:360px){.slots{grid-template-columns:repeat(5,34px);gap:3px}.slot{width:34px;height:31px;font-size:12px}}

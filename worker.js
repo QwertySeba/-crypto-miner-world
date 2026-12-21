@@ -400,7 +400,7 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/miner/sell"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
     const instanceId=Number(body.instance_id);if(!Number.isInteger(instanceId)||instanceId<=0)return json({error:"Не выбрана ферма для продажи."},400);
-    const id=String(u.id);await player(env,u);
+    const id=String(u.id);await player(env,u);await processMiningCycle(env,id);
     const owned=await env.DB.prepare("SELECT mi.instance_id,mi.miner_id,m.price,m.name FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id WHERE mi.instance_id=? AND mi.telegram_id=?").bind(instanceId,id).first();
     if(!owned)return json({error:"Эта ферма уже продана или не принадлежит вам."},409);
     const p=await env.DB.prepare("SELECT mining_cycle_started_at,mining_cycle_ends_at,mining_claim_ready,mining_remainder FROM players WHERE telegram_id=?").bind(id).first();

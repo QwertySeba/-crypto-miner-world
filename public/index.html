@@ -5,7 +5,55 @@
 <section class="stats"><div class="stat"><span><span class="token-icon" aria-label="CMW token" title="CMW token">C</span> COINS</span><b id="coins">1 000</b></div><div class="stat"><span>💎 GEMS</span><b id="gems">0</b></div><div class="stat"><span>⚡ МОЩНОСТЬ</span><b id="power">0 TH/s</b></div></section>
 <main>
 <section id="farmView" class="view active">
-<div class="hero"><div><span class="eyebrow"><span id="baseLevelLabel">ВАША БАЗА · УРОВЕНЬ 1</span></span><h1>Майнинг-<em>станция</em></h1><p>Построй свою цифровую империю</p></div><div class="hero-crystal">✦</div></div>
+<section class="koala-home-card">
+<div class="koala-home-copy">
+<span class="eyebrow" id="koalaGreeting">ТВОЁ ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ</span>
+<h1>Мир <em>коалы</em></h1>
+<p id="koalaSubline">Развивай героя, собирай экипировку и открывай новые миры.</p>
+<div class="koala-level-line"><span id="koalaLevelLabel">УРОВЕНЬ КОАЛЫ</span><b id="koalaLevel">01</b></div>
+<div class="koala-xp-track"><i id="koalaXpBar"></i></div>
+<div class="koala-xp-meta"><span id="koalaXpText">0 / 100 XP</span><span id="koalaXpHint">До следующего уровня: 100 XP</span></div>
+<button id="koalaAdventureBtn" class="koala-adventure-btn" type="button">ОТКРЫТЬ АРЕНУ <span>→</span></button>
+</div>
+<div class="koala-art-wrap" aria-hidden="true">
+<div class="koala-orbit koala-orbit-one"></div><div class="koala-orbit koala-orbit-two"></div>
+<svg class="koala-mascot" viewBox="0 0 260 290" role="img">
+<defs>
+ <linearGradient id="koalaFur" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e5e9e7"/><stop offset=".55" stop-color="#aebbb9"/><stop offset="1" stop-color="#718681"/></linearGradient>
+ <linearGradient id="koalaEar" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3b7b5"/><stop offset="1" stop-color="#b76f7a"/></linearGradient>
+ <linearGradient id="koalaBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d5dedb"/><stop offset="1" stop-color="#829590"/></linearGradient>
+ <linearGradient id="koalaNose" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#303b43"/><stop offset="1" stop-color="#101820"/></linearGradient>
+ <filter id="koalaShadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<ellipse cx="130" cy="266" rx="77" ry="13" fill="#06151d" opacity=".55" filter="url(#koalaShadow)"/>
+<path d="M78 190 Q51 205 57 244 Q62 270 104 270 L156 270 Q198 270 203 244 Q209 205 182 190Z" fill="url(#koalaBody)" stroke="#718681" stroke-width="3"/>
+<path d="M94 196 Q130 216 166 196 L163 253 Q130 270 97 253Z" fill="#f1eee3"/>
+<path d="M93 209 Q130 225 167 209 L163 231 Q130 245 97 231Z" fill="#4f9a7c"/>
+<path d="M105 211 L130 226 L155 211" fill="none" stroke="#b8e5c9" stroke-width="4" stroke-linecap="round"/>
+<path d="M91 242 Q68 247 66 265 Q85 278 111 263" fill="#9eaaa6" stroke="#718681" stroke-width="3"/>
+<path d="M169 242 Q192 247 194 265 Q175 278 149 263" fill="#9eaaa6" stroke="#718681" stroke-width="3"/>
+<path d="M83 86 C38 45 10 75 24 119 C35 151 68 154 91 132Z" fill="url(#koalaFur)" stroke="#82928d" stroke-width="4"/>
+<path d="M177 86 C222 45 250 75 236 119 C225 151 192 154 169 132Z" fill="url(#koalaFur)" stroke="#82928d" stroke-width="4"/>
+<path d="M43 104 C43 83 60 82 78 105 C69 126 54 131 43 104Z" fill="url(#koalaEar)"/>
+<path d="M217 104 C217 83 200 82 182 105 C191 126 206 131 217 104Z" fill="url(#koalaEar)"/>
+<path d="M66 112 Q63 57 130 51 Q197 57 194 112 L184 174 Q173 211 130 214 Q87 211 76 174Z" fill="url(#koalaFur)" stroke="#82928d" stroke-width="4"/>
+<path d="M89 155 Q96 132 130 132 Q164 132 171 155 Q166 195 130 198 Q94 195 89 155Z" fill="#dce2dd"/>
+<ellipse cx="103" cy="128" rx="8" ry="11" fill="#27343a"/>
+<ellipse cx="157" cy="128" rx="8" ry="11" fill="#27343a"/>
+<circle cx="105" cy="124" r="2.5" fill="#fff"/><circle cx="159" cy="124" r="2.5" fill="#fff"/>
+<ellipse cx="130" cy="151" rx="17" ry="23" fill="url(#koalaNose)"/>
+<path d="M121 172 Q130 181 139 172" fill="none" stroke="#59646a" stroke-width="3" stroke-linecap="round"/>
+<path d="M88 104 Q102 94 115 103 M145 103 Q158 94 172 104" fill="none" stroke="#778984" stroke-width="4" stroke-linecap="round"/>
+<path d="M91 192 Q130 207 169 192" fill="none" stroke="#8c9b95" stroke-width="3"/>
+<path d="M174 200 Q194 177 208 165" fill="none" stroke="#6a9b67" stroke-width="5" stroke-linecap="round"/>
+<path d="M204 168 Q215 145 237 153 Q232 176 204 168Z" fill="#78b879" stroke="#b5dfa0" stroke-width="2"/>
+<path d="M205 168 Q190 149 196 132 Q218 136 205 168Z" fill="#4c986c" stroke="#b5dfa0" stroke-width="2"/>
+<path d="M206 166 L230 156 M205 166 L199 139" stroke="#d4efb8" stroke-width="2"/>
+<circle cx="64" cy="176" r="5" fill="#b4d7a7"/><circle cx="201" cy="77" r="4" fill="#f7d88b"/><path d="M48 57l5-9 5 9-5 9z" fill="#a8e4ce"/>
+</svg>
+<div class="koala-nameplate"><span>CMW COMPANION</span><b>KOALA</b></div>
+</div>
+</section>
 <div class="section-title"><span>МОЯ МАЙНИНГ-КОМНАТА</span><span class="online">● ONLINE</span></div>
 <div class="room"><div class="room-glow"></div><div class="rack"><div class="rack-top"><span>MINING RACK 01</span><span><span id="rackCount">0/10</span></span></div><div class="slots"><button class="slot" id="slot0" aria-label="Слот 1">＋</button><button class="slot" id="slot1" aria-label="Слот 2">＋</button><button class="slot" id="slot2" aria-label="Слот 3">＋</button><button class="slot" id="slot3" aria-label="Слот 4">＋</button><button class="slot" id="slot4" aria-label="Слот 5">＋</button><button class="slot" id="slot5" aria-label="Слот 6">＋</button><button class="slot" id="slot6" aria-label="Слот 7">＋</button><button class="slot" id="slot7" aria-label="Слот 8">＋</button><button class="slot" id="slot8" aria-label="Слот 9">＋</button><button class="slot" id="slot9" aria-label="Слот 10">＋</button></div><div class="rack-base"><i></i><i></i><i></i></div></div><div class="floor"></div><div class="room-label">PIXEL RIG · MK-I</div></div>
 <article id="baseUpgradeCard" class="base-upgrade-card"></article>

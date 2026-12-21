@@ -113,22 +113,26 @@ async function handleTelegramUpdate(req,env){
   if(payload.startsWith("miner:")){
    const minerId=payload.split(":")[1],miner=await env.DB.prepare("SELECT id,max_per_player FROM miners WHERE id=?").bind(minerId).first();
    if(!miner)return json({ok:true});
-   const lock=await env.DB.prepare("UPDATE star_payments SET status='processing' WHERE payload=? AND telegram_id=? AND status='pending'").bind(payload,id).run();
-   if(!lock.meta?.changes)return json({ok:true});
+   // Settle the old farm rate before the new miner becomes active.
+   await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
    await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
-   const add=await env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND quantity<? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10").bind(id,minerId,miner.max_per_player,id).run();
-   if(!add.meta?.changes){
-    try{await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});}catch(e){}
-    await env.DB.prepare("UPDATE star_payments SET status='refunded',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=?").bind(charge,payload).run();
+   // Grant equipment, mark the Stars payment paid and write its ledger entry atomically.
+   const granted=await env.DB.batch([
+    env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND quantity<? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='pending' AND amount=? AND currency='XTR')").bind(id,minerId,miner.max_per_player,id,payload,id,Number(payment.amount)),
+    env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT ?,?,0 WHERE changes()>0").bind(id,minerId),
+    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM miner_instances WHERE telegram_id=? AND miner_id=?)").bind(charge,payload,id,id,minerId),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',?,? WHERE changes()>0").bind(id,-Number(payment.amount),minerId)
+   ]);
+   if(!granted[0]?.meta?.changes){
+    // The payment succeeded but capacity may have changed while the invoice was open.
+    try{
+     await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});
+     await env.DB.prepare("UPDATE star_payments SET status='refunded',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
+    }catch(e){
+     console.error("miner_stars_refund_failed",JSON.stringify({payload,error:String(e?.message||e)}));
+    }
     return json({ok:true});
    }
-   await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
-   await env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) VALUES(?,?,0)").bind(id,minerId).run();
-   // Auto-claim is a separate lifetime Stars purchase; miner purchases never unlock it.
-   await env.DB.batch([
-    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND status='processing'").bind(charge,payload),
-    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','stars',?,?)").bind(id,-Number(payment.amount),minerId)
-   ]);
    await recordReferralContribution(env,id,"miner-purchase-stars:"+payload,"miner_purchase",1);
    await recordSnapshotProgress(env,id,"miner-purchase-stars:"+payload,"miner_purchased_stars",1,{miner_id:minerId,stars:Number(payment.amount)});
   }

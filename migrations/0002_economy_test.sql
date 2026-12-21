@@ -21,7 +21,7 @@ SET mining_cycle_rate = (
   JOIN miners m ON m.id=mi.miner_id
   WHERE mi.telegram_id=players.telegram_id
 )
-WHERE mining_cycle_ends_at > unixepoch()
+WHERE mining_cycle_started_at > 0
   AND mining_claim_ready = 0;
 
 UPDATE miners SET income_per_hour = CASE id

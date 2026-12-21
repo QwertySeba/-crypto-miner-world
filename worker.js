@@ -246,7 +246,7 @@ async function recordReferralContribution(env,beneficiaryId,eventKey,eventType,m
 async function awardQualifiedReferralTokens(env,invitedId){
  const referral=await env.DB.prepare("SELECT referred_by inviter_id,first_miner_at,first_valid_action_at,created_at FROM referral_profiles WHERE telegram_id=? AND referred_by IS NOT NULL").bind(String(invitedId)).first();
  if(!referral?.inviter_id||!referral.first_miner_at||!referral.first_valid_action_at||Number(referral.first_valid_action_at)<=Number(referral.first_miner_at)||Number(referral.created_at)>Number(referral.first_miner_at))return;
- const action=await env.DB.prepare("SELECT 1 AS ok FROM referral_contribution_events WHERE beneficiary_id=? AND contributor_id=? AND referral_level=1 AND status='confirmed' AND occurred_at>=? AND ((event_type='pixel_tap' AND metric_value>=15) OR event_type IN ('miner_upgrade','base_upgrade','mining_claim') OR event_type LIKE 'sponsor_task:%') LIMIT 1").bind(String(invitedId),String(referral.inviter_id),Number(referral.first_miner_at)).first();
+ const action=await env.DB.prepare("SELECT 1 AS ok FROM referral_contribution_events WHERE beneficiary_id=? AND contributor_id=? AND referral_level=1 AND status='confirmed' AND occurred_at>=? AND (event_type IN ('miner_upgrade','base_upgrade','mining_claim') OR event_type LIKE 'sponsor_task:%') LIMIT 1").bind(String(invitedId),String(referral.inviter_id),Number(referral.first_miner_at)).first();
  if(!action)return;
  const qualifiedAt=Number(referral.first_valid_action_at),source="qualified-referral:"+String(invitedId);
  await env.DB.batch([

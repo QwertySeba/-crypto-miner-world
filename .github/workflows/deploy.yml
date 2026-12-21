@@ -17,6 +17,8 @@ jobs:
           node-version: 22
       - name: Validate Worker JavaScript
         run: node --check worker.js
+      - name: Validate Mini App JavaScript
+        run: node --check public/app.js
       - name: Run concurrency guard regression tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Deploy Worker and static assets

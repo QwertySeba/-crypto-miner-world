@@ -395,11 +395,11 @@ async function settleSeason(env){
 
 export default{async fetch(req,env){
  const url=new URL(req.url);
- const stagingTestAuthorized=env.ENVIRONMENT==="staging"&&!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY;
+ const stagingTestUserId=req.headers.get("X-Staging-Test-User")||"",stagingTestAuthorized=env.ENVIRONMENT==="staging"&&!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY&&/^9[0-9]{8,14}$/.test(stagingTestUserId);
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/telegram/webhook")return new Response("Not found",{status:404});
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/test/advance-cycle"&&req.method==="POST"){
   if(!stagingTestAuthorized)return json({error:"Unauthorized staging test request"},401);
-  await env.DB.prepare("UPDATE players SET mining_cycle_started_at=unixepoch()-14400,mining_cycle_ends_at=unixepoch()-1,mining_cycle_rate=NULL,mining_claim_ready=0,mining_claimable_coins=0 WHERE telegram_id=?").bind("9990000001").run();
+  await env.DB.prepare("UPDATE players SET mining_cycle_started_at=unixepoch()-14400,mining_cycle_ends_at=unixepoch()-1,mining_cycle_rate=NULL,mining_claim_ready=0,mining_claimable_coins=0 WHERE telegram_id=?").bind(stagingTestUserId).run();
   return json({success:true,cycle:"advanced",testUser:"9990000001"});
  }
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/health"&&req.method==="GET"){
@@ -419,7 +419,7 @@ export default{async fetch(req,env){
   let u;
   if(env.ENVIRONMENT==="staging"){
    if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования."},401);
-   u={id:"9990000001",username:"staging_tester",first_name:"Staging Tester"};
+   u={id:stagingTestUserId,username:"staging_tester",first_name:"Staging Tester"};
   }else{
    if(!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
    try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}

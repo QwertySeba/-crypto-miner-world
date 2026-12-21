@@ -134,3 +134,23 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 @keyframes mythicPulse{0%,100%{filter:brightness(1) drop-shadow(0 0 3px #d58cff88);transform:scale(1)}50%{filter:brightness(1.3) drop-shadow(0 0 13px #e6a8ff);transform:scale(1.035)}}
 .rarity.common{color:#aab8ca}.rarity.rare{color:#62e8ff;text-shadow:0 0 7px #32dfff55}.rarity.epic{color:#c69aff;text-shadow:0 0 8px #a66bff66}.rarity.legendary{color:#ffd36b;text-shadow:0 0 9px #ffcb5666}.rarity.mythic{color:#e6a8ff;text-shadow:0 0 11px #d47aff99}
 @media(prefers-reduced-motion:reduce){.miner-art:before,.miner-art svg{animation:none!important}}
+
+
+/* Mining room: live cooling fans, power rails and status LEDs */
+.room{isolation:isolate}
+.room:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:linear-gradient(112deg,transparent 18%,#62eaff08 42%,#9c7aff12 50%,transparent 72%);transform:translateX(-70%);animation:roomEnergySweep 8s linear infinite}
+.room:after{content:"";position:absolute;left:8%;right:8%;top:24px;height:2px;pointer-events:none;background:linear-gradient(90deg,transparent,#39dfff88,#b77affaa,#39dfff88,transparent);filter:drop-shadow(0 0 5px #54dcff);opacity:.55;animation:powerRail 3.2s ease-in-out infinite}
+.rack{isolation:isolate}
+.rack:after{content:"";position:absolute;left:8%;right:8%;top:34px;height:1px;z-index:2;pointer-events:none;background:linear-gradient(90deg,transparent,#56eaff,#c48aff,#56eaff,transparent);box-shadow:0 0 8px #55ddff;opacity:.5;animation:powerFlow 2.4s linear infinite}
+.slot.filled{position:relative;overflow:hidden}
+.slot.filled:after{content:"";position:absolute;right:5px;top:5px;width:13px;height:13px;border:1px solid #78eaff99;border-radius:50%;background:conic-gradient(from 0deg,#8ff5ff 0 18%,transparent 18% 33%,#8ff5ff 33% 51%,transparent 51% 66%,#8ff5ff 66% 84%,transparent 84%);box-shadow:0 0 7px #54eaff99;animation:coolingFan 1.15s linear infinite;pointer-events:none}
+.slot.filled .miner-art{position:relative;z-index:1}
+.rack-base i{position:relative;width:5px;height:5px;border-radius:50%;background:#57edb0;box-shadow:0 0 6px #57edb0;animation:statusBlink 1.8s ease-in-out infinite}
+.rack-base i:nth-child(2){animation-delay:.3s}
+.rack-base i:nth-child(3){animation-delay:.6s}
+@keyframes coolingFan{to{transform:rotate(360deg)}}
+@keyframes statusBlink{0%,100%{opacity:.35;filter:brightness(.7)}50%{opacity:1;filter:brightness(1.7)}}
+@keyframes roomEnergySweep{0%{transform:translateX(-70%);opacity:0}15%{opacity:1}85%{opacity:.8}100%{transform:translateX(70%);opacity:0}}
+@keyframes powerRail{0%,100%{opacity:.25;filter:brightness(.8)}50%{opacity:.85;filter:brightness(1.6)}}
+@keyframes powerFlow{0%{background-position:0 0;opacity:.25}50%{opacity:.8}100%{background-position:200px 0;opacity:.25}}
+@media(prefers-reduced-motion:reduce){.room:before,.room:after,.rack:after,.slot.filled:after,.rack-base i{animation:none!important}}

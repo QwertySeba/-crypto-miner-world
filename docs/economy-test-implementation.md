@@ -55,8 +55,10 @@ Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - Staging D1: `crypto-miner-world-staging` (`f9957177-77a8-46ac-9f3b-bddf628a31b0`), EU jurisdiction.
 - Staging Worker: `crypto-miner-world-staging` at `https://crypto-miner-world-staging.muradguseinov500.workers.dev`.
 - Wrangler config: `wrangler.staging.toml`; it binds only to the staging D1.
-- The staging Worker has no `BOT_TOKEN` secret and no Cron schedules. Telegram webhook requests are disabled there.
-- `ENVIRONMENT=staging` enables a synthetic test identity only when a short-lived secret-gated request header is present. The workflow generates the secret, stores it as a Worker secret, runs tests, masks it from logs, and deletes it in an `always()` cleanup step. Synthetic IDs are unique per workflow run; staging test accounts start with 100,000 test Coins.
+- Staging has no production bot token and no Cron schedules. The optional `STAGING_BOT_TOKEN` GitHub Actions secret is reserved exclusively for a bot created inside Telegram's dedicated test environment. When configured, the workflow stores it as the staging Worker `BOT_TOKEN`; when absent, it removes that Worker secret. Never place the production bot token here.
+- The staging Worker routes Telegram Bot API calls through the dedicated test endpoint (`/test/METHOD`) and sets the webhook to its own staging URL, never the production Worker. Its Telegram webhook is disabled when no staging bot token is configured.
+- `ENVIRONMENT=staging` supports two isolated authentication paths: a short-lived secret-gated synthetic identity for CI, and Telegram Web App initData verification using the separate test bot token. CI synthetic IDs are unique per run; staging test accounts start with 100,000 test Coins.
+- The workflow masks the ephemeral `STAGING_TEST_KEY` and deletes it in an `always()` cleanup step. The optional test-bot token is stored only as a GitHub Actions secret and Cloudflare staging Worker secret; it is never printed in logs.
 - Public health endpoint: `/__staging/health` (read-only counts only). Protected staging-only test operations cover cycle advancement, old-rate snapshot simulation, Auto-claim enablement without payment, cycle processing/state inspection, and user-scoped progress-outbox draining. These operations require the short-lived staging test secret and cannot run in production.
 - No production player, transaction, referral, Snapshot, Telegram payment, or secret data was copied to staging.
 
@@ -76,7 +78,7 @@ Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 ## Remaining release blockers
 
 1. Review and approve the candidate economy table, progression pacing, inflation model, and Coin-sink design. The 180-day model still produces multi-million Coin balances after farms mature; proposed cosmetic/utility sinks do not yet prove full inflation control.
-2. Test Telegram Stars invoice/webhook flows with a separate staging bot before approving payment-related changes. No production bot token or real Stars payment is used in this staging environment.
+2. Create a separate Telegram account and bot inside Telegram's dedicated test environment, store only that test bot token as GitHub Actions secret `STAGING_BOT_TOKEN`, then test invoice creation, pre-checkout approval, successful payment, entitlement activation, duplicate webhook delivery, and refund behavior. The dedicated test environment supports free Stars payment testing. No production bot token or live Stars payment is used.
 3. Perform a real-device Mini App visual/interaction check (iPhone Telegram client), including RU/EN labels and income/payback displays.
 4. Finalize the future-token pool distribution and Snapshot rules, keeping the separate 70%/30% referral pool split distinct from the fixed 500-token direct inviter and invitee qualification rewards. The exact Snapshot date and allocation formula remain unapproved.
 5. Prepare a production migration/rollback and pre/post data-integrity checklist. Preserve every existing account, balance, miner, transaction, referral record, and historical Snapshot input; do not reset or rewrite user progress.

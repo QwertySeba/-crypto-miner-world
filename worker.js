@@ -96,6 +96,9 @@ async function drainBotNotificationOutbox(env){
 async function telegramWebhookSecret(env){
  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.BOT_TOKEN))));
 }
+function telegramWebhookUrl(req,env){
+ return env.ENVIRONMENT==="staging"?new URL(req.url).origin+"/telegram/webhook":"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook";
+}
 async function handleTelegramUpdate(req,env){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
@@ -399,7 +402,7 @@ async function settleSeason(env){
 export default{async fetch(req,env){
  const url=new URL(req.url);
  const stagingTestUserId=req.headers.get("X-Staging-Test-User")||"",stagingTestAuthorized=env.ENVIRONMENT==="staging"&&!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY&&/^9[0-9]{8,14}$/.test(stagingTestUserId);
- if(env.ENVIRONMENT==="staging"&&url.pathname==="/telegram/webhook")return new Response("Not found",{status:404});
+ if(env.ENVIRONMENT==="staging"&&url.pathname==="/telegram/webhook"&&!env.BOT_TOKEN)return new Response("Not found",{status:404});
  if(env.ENVIRONMENT==="staging"&&url.pathname.startsWith("/__staging/test/")&&req.method==="POST"){
   if(!stagingTestAuthorized)return json({error:"Unauthorized staging test request"},401);
   const id=stagingTestUserId;
@@ -488,7 +491,7 @@ export default{async fetch(req,env){
     env.DB.prepare("SELECT COUNT(*) n FROM transactions").first(),
     env.DB.prepare("SELECT COUNT(*) n FROM miner_instances").first()
    ]);
-   return json({status:"ok",environment:"staging",database:"connected",catalogMiners:Number(miners?.n||0),playerRecords:Number(players?.n||0),transactionRecords:Number(transactions?.n||0),minerInstances:Number(instances?.n||0),testAuthConfigured:!!env.STAGING_TEST_KEY,testKeyHeaderMatches:!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY,testUserHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId)});
+   return json({status:"ok",environment:"staging",database:"connected",catalogMiners:Number(miners?.n||0),playerRecords:Number(players?.n||0),transactionRecords:Number(transactions?.n||0),minerInstances:Number(instances?.n||0),testAuthConfigured:!!env.STAGING_TEST_KEY,testKeyHeaderMatches:!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY,testUserHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId),telegramBotConfigured:!!env.BOT_TOKEN});
   }catch(e){return json({status:"error",environment:"staging",database:"unavailable"},503)}
  }
  if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
@@ -496,8 +499,13 @@ export default{async fetch(req,env){
   if(!env.DB)return json({error:"Сервер не настроен"},503);
   let u;
   if(env.ENVIRONMENT==="staging"){
-   if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования."},401);
-   u={id:stagingTestUserId,username:"staging_tester",first_name:"Staging Tester"};
+   if(env.BOT_TOKEN){
+    try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}catch(error){return json({error:"Ошибка проверки Telegram в staging."},500)}
+    if(!u)return json({error:"Telegram авторизация staging не прошла."},401);
+   }else{
+    if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования."},401);
+    u={id:stagingTestUserId,username:"staging_tester",first_name:"Staging Tester"};
+   }
   }else{
    if(!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
    try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}
@@ -569,7 +577,7 @@ export default{async fetch(req,env){
     const payload="autoclaim:"+id+":"+crypto.randomUUID();
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,250,'XTR','pending')").bind(id,payload).run();
     const webhookSecret=await telegramWebhookSecret(env);
-    await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
+    await telegramApi(env,"setWebhook",{url:telegramWebhookUrl(req,env),secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}],provider_token:""});
     return json({success:true,invoiceUrl});
    }
@@ -585,7 +593,7 @@ export default{async fetch(req,env){
     const payload="miner:"+minerId+":"+id+":"+crypto.randomUUID();
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,payload,amount).run();
     const webhookSecret=await telegramWebhookSecret(env);
-    await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
+    await telegramApi(env,"setWebhook",{url:telegramWebhookUrl(req,env),secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Покупка "+minerId,description:"Майнер будет установлен на вашу ферму после подтверждения оплаты.",payload,currency:"XTR",prices:[{label:minerId+" · Mining farm",amount}],provider_token:""});
     return json({success:true,invoiceUrl,amount});
    }

@@ -69,3 +69,16 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){button,.miner-card,.task-card,.inventory-item{transition:none!important}}
 
 .miner-yield{width:100%;display:grid;gap:6px;padding:10px 11px;border:1px solid #2d766b;border-radius:9px;background:linear-gradient(110deg,#123b3b,#162f40);font-size:10px;color:#a8c9c4}.miner-yield span{display:flex;justify-content:space-between;gap:8px}.miner-yield b{color:#8cf0c0;white-space:nowrap}.miner-buy-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.miner-buy-row .primary-btn{margin:0;padding:12px 8px;font-size:9px}.stars-buy-btn{border:1px solid #a48aff;border-radius:9px;padding:11px 8px;background:linear-gradient(110deg,#7657df,#9b6aff);color:#fff;font-size:9px;font-weight:1000;letter-spacing:.3px}.stars-buy-btn:disabled{opacity:.4}
+
+/* Ten individual miner bays and per-unit upgrade controls */
+.slots{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.slot{height:54px;font-size:20px;min-width:0}
+.room{height:250px}
+.inventory-item{align-items:flex-start}
+.inventory-item-copy{flex:1;min-width:0}
+.inventory-item p{line-height:1.45}
+.inventory-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.inventory-actions .upgrade-btn,.inventory-actions .task-claim{margin:0;padding:9px 10px;font-size:9px}
+.inventory-actions .upgrade-btn{flex:1;min-width:120px}
+.inventory-actions .task-claim{flex:0 0 auto}
+@media(min-width:500px){.room{height:280px}.slot{height:64px}}

@@ -622,8 +622,7 @@ export default{async fetch(req,env){
     const approved=await env.DB.batch([
      env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status='approved')<t.max_claims)").bind(String(u.id),taskId,telegramId,taskId),
      env.DB.prepare("UPDATE players SET coins=coins+?,xp=xp+? WHERE telegram_id=? AND changes()>0").bind(claim.reward_coins,claim.reward_xp,telegramId),
-     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? WHERE EXISTS(SELECT 1 FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='approved') AND ?>0").bind(telegramId,claim.reward_coins,taskId,taskId,telegramId,claim.reward_coins),
-     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','xp',?,? WHERE EXISTS(SELECT 1 FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='approved') AND ?>0").bind(telegramId,claim.reward_xp,taskId,taskId,telegramId,claim.reward_xp)
+     env.DB.prepare("WITH guard AS (SELECT changes() AS applied) INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? FROM guard WHERE applied>0 AND ?>0 UNION ALL SELECT ?,'sponsor_task_reward','xp',?,? FROM guard WHERE applied>0 AND ?>0").bind(telegramId,claim.reward_coins,taskId,claim.reward_coins,telegramId,claim.reward_xp,taskId,claim.reward_xp)
     ]);
     if(!approved[0]?.meta?.changes)return json({error:"Заявка уже обработана, задание неактивно или лимит участников исчерпан."},409);
     if(!approved[1]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду спонсора."},500);
@@ -663,8 +662,7 @@ export default{async fetch(req,env){
      const granted=await env.DB.batch([
       env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) VALUES(?,?,?,?,?)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp),
       env.DB.prepare("UPDATE players SET coins=coins+?,xp=xp+? WHERE telegram_id=? AND changes()>0").bind(task.reward_coins,task.reward_xp,id),
-      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? WHERE EXISTS(SELECT 1 FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='approved') AND ?>0").bind(id,task.reward_coins,taskId,taskId,id,task.reward_coins),
-      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','xp',?,? WHERE EXISTS(SELECT 1 FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='approved') AND ?>0").bind(id,task.reward_xp,taskId,taskId,id,task.reward_xp)
+      env.DB.prepare("WITH guard AS (SELECT changes() AS applied) INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? FROM guard WHERE applied>0 AND ?>0 UNION ALL SELECT ?,'sponsor_task_reward','xp',?,? FROM guard WHERE applied>0 AND ?>0").bind(id,task.reward_coins,taskId,task.reward_coins,id,task.reward_xp,taskId,task.reward_xp)
      ]);
      if(!granted[0]?.meta?.changes)return json({error:"Заявка уже существует."},409);
      if(!granted[1]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду спонсора."},500);

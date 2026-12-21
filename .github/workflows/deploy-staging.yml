@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           TEST_KEY="$(openssl rand -hex 32)"
           echo "::add-mask::$TEST_KEY"
-          printf '%s' "$TEST_KEY" | npx wrangler secret put STAGING_TEST_KEY --config wrangler.staging.toml
+          printf '%s\n' "$TEST_KEY" | npx wrangler secret put STAGING_TEST_KEY --config wrangler.staging.toml
           STAGING_TEST_KEY="$TEST_KEY" \
           STAGING_TEST_USER_ID="9${GITHUB_RUN_ID}" \
           STAGING_BASE_URL="https://crypto-miner-world-staging.muradguseinov500.workers.dev" \

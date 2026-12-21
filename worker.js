@@ -246,7 +246,9 @@ export default{async fetch(req,env){
  if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
  if(url.pathname.startsWith("/api/")){
   if(!env.DB||!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
-  const u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN);
+  let u;
+  try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}
+  catch(error){console.error("telegram_verify_failed",String(error?.stack||error));return json({error:"Ошибка проверки Telegram",detail:String(error?.message||error)},500)}
   if(!u)return json({error:"Telegram авторизация не прошла. Откройте игру через Telegram."},401);
   try{
    if(url.pathname==="/api/leaderboard"&&req.method==="GET"){

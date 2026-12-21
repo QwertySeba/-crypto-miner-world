@@ -78,6 +78,24 @@ function renderMiningPanel(){
  const auto=$("autoClaimBtn");if(auto){auto.hidden=!!state.autoClaim;auto.disabled=!state.authenticated}
  const autoState=$("autoClaimState");if(autoState)autoState.textContent=state.autoClaim?(currentLanguage==="en"?"AUTO-CLAIM ACTIVE · LIFETIME":"АВТОСБОР АКТИВЕН · НАВСЕГДА"):(currentLanguage==="en"?"Unlock forever · 250 Telegram Stars":"Разблокировать навсегда · 250 Telegram Stars");
 }
+function renderKoalaPlay(){
+ const k=state.koala||{energy:1000,energyMax:1000,energyUpdatedAt:Math.floor(Date.now()/1000),totalTaps:0};
+ const max=Math.max(1,Number(k.energyMax||1000)),stamp=Number(k.energyUpdatedAt||Math.floor(Date.now()/1000));
+ const elapsed=Math.max(0,Math.floor((Date.now()/1000-stamp)/30));
+ const energy=Math.min(max,Number(k.energy||0)+elapsed),pct=Math.max(0,Math.min(100,energy/max*100));
+ $("koalaEnergyValue").textContent=energy.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU");
+ $("koalaEnergyBar").style.width=pct+"%";
+ $("koalaEnergyPercent").textContent=Math.floor(pct)+"%";
+ $("koalaTotalTaps").textContent=Number(k.totalTaps||0).toLocaleString(currentLanguage==="en"?"en-US":"ru-RU");
+ $("koalaEnergyHint").textContent=energy>=max?(currentLanguage==="en"?"Energy fully restored":"Энергия полностью восстановлена"):(currentLanguage==="en"?"1 energy every 30 seconds":"+1 энергия каждые 30 секунд");
+ $("koalaEnergyLabel").textContent=currentLanguage==="en"?"KOALA ENERGY":"ЭНЕРГИЯ КОАЛЫ";
+ $("koalaPlayTitle").innerHTML=currentLanguage==="en"?"Play with <em>your koala</em>":"Поиграй с <em>коалой</em>";
+ $("koalaPlaySubtitle").textContent=currentLanguage==="en"?"Every tap earns Coins and helps your hero level up.":"Каждое нажатие приносит Coins и приближает новый уровень.";
+ $("koalaTapLabel").textContent=currentLanguage==="en"?"TAP YOUR KOALA":"ПОГЛАДИТЬ КОАЛУ";
+ $("koalaTapReward").textContent=currentLanguage==="en"?"+1 COIN · +1 XP EVERY 5 TAPS":"+1 COIN · +1 XP ЗА КАЖДЫЕ 5 НАЖАТИЙ";
+ $("koalaTotalLabel").textContent=currentLanguage==="en"?"TOTAL TAPS":"ВСЕГО НАЖАТИЙ";
+ $("koalaTapButton").disabled=!state.authenticated||energy<=0||koalaBusy;
+}
 function render(){
  renderBaseUpgrade();
  const baseLabel=$("baseLevelLabel");if(baseLabel)baseLabel.textContent=(currentLanguage==="en"?"YOUR BASE · LEVEL ":"ВАША БАЗА · УРОВЕНЬ ")+Number(state.base?.level||1);
@@ -91,6 +109,7 @@ function render(){
  $("koalaGreeting").textContent=currentLanguage==="en"?"YOUR ADVENTURE STARTS HERE":"ТВОЁ ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ";
  $("koalaSubline").textContent=currentLanguage==="en"?"Grow your hero, collect gear and discover new worlds.":"Развивай героя, собирай экипировку и открывай новые миры.";
  $("koalaLevelLabel").textContent=currentLanguage==="en"?"KOALA LEVEL":"УРОВЕНЬ КОАЛЫ";
+ renderKoalaPlay();
  $("koalaAdventureBtn").innerHTML=(currentLanguage==="en"?"OPEN ARENA":"ОТКРЫТЬ АРЕНУ")+" <span>→</span>";
  $("inventoryOwned").textContent=state.owned||0;$("inventoryPower").textContent=(state.power||0)+" TH/s";
  renderPlayerProfile();
@@ -215,6 +234,27 @@ document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click
 $("referralShare").addEventListener("click",()=>{const link=state.referrals?.inviteLink;if(!link)return notice("Ссылка ещё загружается.");const share="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent("Присоединяйся к Crypto Miner World! Развивай ферму и соревнуйся со мной.");if(tg?.openTelegramLink)tg.openTelegramLink(share);else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link).then(()=>notice("Реферальная ссылка скопирована!")).catch(()=>notice(link));else notice(link)});
 document.querySelectorAll("[data-leaderboard-type]").forEach(btn=>btn.addEventListener("click",()=>refreshLeaderboard(btn.dataset.leaderboardType)));
 
+let koalaPendingTaps=0,koalaBusy=false,koalaFlushTimer=null;
+async function flushKoalaTaps(){
+ if(koalaBusy||!koalaPendingTaps||!state.authenticated)return;
+ const count=Math.min(20,koalaPendingTaps);koalaPendingTaps-=count;koalaBusy=true;renderKoalaPlay();
+ try{
+  const d=await api("/api/koala/tap",{taps:count});
+  state.koala=d.koala;state.coins=d.coins;state.progression=d.progression;
+  render();$("koalaTapFeedback").textContent=(currentLanguage==="en"?"+"+d.coinsEarned+" Coins · +"+d.xpEarned+" XP":"+"+d.coinsEarned+" Coins · +"+d.xpEarned+" XP");
+ }catch(e){
+  $("koalaTapFeedback").textContent=e.message.includes("энерг")||e.message.includes("Energy")?(currentLanguage==="en"?"Energy is empty. It restores automatically.":"Энергия закончилась. Она восстановится автоматически."):(currentLanguage==="en"?"Tap was not counted. Try again.":"Нажатие не засчитано. Попробуй ещё раз.");
+  if(e.message.includes("энерг")||e.message.includes("Energy"))koalaPendingTaps=0;
+ }finally{koalaBusy=false;renderKoalaPlay();if(koalaPendingTaps)flushKoalaTaps()}
+}
+$("koalaTapButton").addEventListener("pointerdown",ev=>{
+ ev.preventDefault();if(!state.authenticated||koalaBusy)return;
+ const k=state.koala||{};const elapsed=Math.max(0,Math.floor((Date.now()/1000-Number(k.energyUpdatedAt||Date.now()/1000))/30));
+ if(Number(k.energy||0)+elapsed<=0)return;
+ koalaPendingTaps=Math.min(100,koalaPendingTaps+1);
+ $("koalaTapFeedback").textContent=currentLanguage==="en"?"Tap registered…":"Нажатие принято…";
+ if(!koalaFlushTimer)koalaFlushTimer=setTimeout(()=>{koalaFlushTimer=null;flushKoalaTaps()},300);
+});
 let bossState=null,bossPendingTaps=0,bossBusy=false,bossFlushTimer=null;
 const bossNames=["Кристальный страж","Пожиратель пустоты","Повелитель плазмы","Титан хаоса","Древний разрушитель","Король бездны"];
 const bn=n=>Math.floor(Number(n)||0).toLocaleString("ru-RU");
@@ -227,3 +267,4 @@ setInterval(()=>{if(!bossState||!bossState.autoDps||document.hidden)return;api("
 render();load();loadBossBattle();
 setInterval(()=>{if(state.authenticated)refreshProfile().catch(e=>notice("Не удалось обновить майнинг: "+e.message))},60000);
 setInterval(()=>{if(state.authenticated)renderMiningPanel();updateSeasonCountdown()},1000);
+setInterval(()=>{if(state.authenticated)renderKoalaPlay()},1000);

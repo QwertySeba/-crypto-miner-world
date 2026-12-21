@@ -120,7 +120,7 @@ async function handleTelegramUpdate(req,env){
    const granted=await env.DB.batch([
     env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND quantity<? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='pending' AND amount=? AND currency='XTR')").bind(id,minerId,miner.max_per_player,id,payload,id,Number(payment.amount)),
     env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT ?,?,0 WHERE changes()>0").bind(id,minerId),
-    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM miner_instances WHERE telegram_id=? AND miner_id=?)").bind(charge,payload,id,id,minerId),
+    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND changes()>0 AND EXISTS(SELECT 1 FROM miner_instances WHERE telegram_id=? AND miner_id=?)").bind(charge,payload,id,id,minerId),
     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',?,? WHERE changes()>0").bind(id,-Number(payment.amount),minerId)
    ]);
    if(!granted[0]?.meta?.changes){

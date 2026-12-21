@@ -73,7 +73,7 @@ function renderMiningPanel(){
  const left=Math.max(0,end-now),h=Math.floor(left/3600),m=Math.floor(left%3600/60),s=left%60;
  const timer=$("miningTimer");if(timer)timer.textContent=ready?(currentLanguage==="en"?"READY TO CLAIM":"ГОТОВО К СБОРУ"):String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
  const status=$("miningStatus");if(status)status.textContent=ready?(currentLanguage==="en"?"Your 4-hour cycle is complete. Claim your Coins.":"4-часовой цикл завершён. Заберите Coins."):(currentLanguage==="en"?"Mining cycle · 4 hours":"Цикл майнинга · 4 часа");
- const reward=$("miningReward");if(reward)reward.textContent=ready?Number(state.miningClaimableCoins||0).toLocaleString("ru-RU")+" COINS":(Number(state.ratePerHour||0)*4).toFixed(2)+" COINS";
+ const reward=$("miningReward");if(reward)reward.textContent=ready?Number(state.miningClaimableCoins||0).toLocaleString("ru-RU")+" COINS":(Number(state.miningCycleRatePerHour??state.ratePerHour??0)*4).toFixed(2)+" COINS";
  const claim=$("miningClaimBtn");if(claim){claim.hidden=!ready;claim.disabled=!state.authenticated}
  const auto=$("autoClaimBtn");if(auto){auto.hidden=!!state.autoClaim;auto.disabled=!state.authenticated}
  const autoState=$("autoClaimState");if(autoState)autoState.textContent=state.autoClaim?(currentLanguage==="en"?"AUTO-CLAIM ACTIVE · LIFETIME":"АВТОСБОР АКТИВЕН · НАВСЕГДА"):(currentLanguage==="en"?"Unlock forever · 250 Telegram Stars":"Разблокировать навсегда · 250 Telegram Stars");

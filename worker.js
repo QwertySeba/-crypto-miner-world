@@ -131,6 +131,10 @@ async function handleTelegramUpdate(req,env){
    if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'miner_purchase_stars',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'miner_purchased_stars',1,json_object('miner_id',?,'stars',?),'miner_purchase',1 WHERE changes()>0").bind(id,eventKey,minerId,Number(payment.amount)));
    const granted=await env.DB.batch(statements);
    if(!granted[0]?.meta?.changes){
+    // A duplicate Telegram webhook for the same successful charge must never trigger a refund.
+    const latestPayment=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+    if(latestPayment?.status==="paid"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
+    if(latestPayment?.status==="refunded"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
     // The payment succeeded but capacity may have changed while the invoice was open.
     try{
      await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});
@@ -474,21 +478,39 @@ export default{async fetch(req,env){
    }
    if(url.pathname==="/api/buy"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
-    const minerId=String(body.miner_id||"");
+    const minerId=String(body.miner_id||""),idempotencyKey=String(body.idempotency_key||"").trim();
+    if(!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey))return json({error:"Не удалось подтвердить ключ покупки. Обновите магазин и повторите."},400);
     const miner=await env.DB.prepare("SELECT id,price,max_per_player FROM miners WHERE id=?").bind(minerId).first();
     if(!miner)return json({error:"Неизвестный майнер"},400);
-    await player(env,u);const id=String(u.id);await settleMiningBeforeEquipmentChange(env,id);const nonce=crypto.randomUUID();
+    await player(env,u);const id=String(u.id);
+    const previous=await env.DB.prepare("SELECT miner_id,completed_at FROM purchase_idempotency WHERE telegram_id=? AND idempotency_key=?").bind(id,idempotencyKey).first();
+    if(previous){
+     if(String(previous.miner_id)!==minerId)return json({error:"Ключ уже использован для другой покупки."},409);
+     if(previous.completed_at)return json(await player(env,u));
+     return json({error:"Покупка с этим ключом ещё обрабатывается. Повторите запрос чуть позже."},409);
+    }
+    await settleMiningBeforeEquipmentChange(env,id);const nonce=crypto.randomUUID();
     await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
-    const eventKey="miner-purchase:"+nonce,statements=[
-     env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND (SELECT quantity FROM inventory WHERE telegram_id=? AND miner_id=?)<?").bind(miner.price,nonce,id,miner.price,id,id,minerId,miner.max_per_player),
+    const eventKey="miner-purchase:"+idempotencyKey,statements=[
+     env.DB.prepare("INSERT OR IGNORE INTO purchase_idempotency(telegram_id,idempotency_key,miner_id) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND coins>=? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND (SELECT quantity FROM inventory WHERE telegram_id=? AND miner_id=?)<?)").bind(id,idempotencyKey,minerId,id,miner.price,id,id,minerId,miner.max_per_player),
+     env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND (SELECT quantity FROM inventory WHERE telegram_id=? AND miner_id=?)<? AND changes()>0").bind(miner.price,nonce,id,miner.price,id,id,minerId,miner.max_per_player),
      env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?) AND changes()>0").bind(id,minerId,id,nonce),
      env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT ?,?,0 WHERE changes()>0").bind(id,minerId),
      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','coins',?,? WHERE changes()>0").bind(id,-miner.price,minerId),
-     env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=? AND changes()>0").bind(id)
+     env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=? AND changes()>0").bind(id),
+     env.DB.prepare("UPDATE purchase_idempotency SET completed_at=unixepoch() WHERE telegram_id=? AND idempotency_key=? AND changes()>0").bind(id,idempotencyKey)
     ];
-    if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'miner_purchase',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),30,'miner_purchased',1,json_object('miner_id',?,'price',?),'miner_purchase',1 WHERE changes()>0").bind(id,eventKey,minerId,miner.price));
+    if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'miner_purchase',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),30,'miner_purchased',1,json_object('miner_id',?,'price',?),'miner_purchase',1 WHERE EXISTS(SELECT 1 FROM purchase_idempotency WHERE telegram_id=? AND idempotency_key=? AND completed_at IS NOT NULL)").bind(id,eventKey,minerId,miner.price,id,idempotencyKey));
     const res=await env.DB.batch(statements);
-    if(!res[0]?.meta?.changes||!res[1]?.meta?.changes||!res[2]?.meta?.changes||!res[3]?.meta?.changes)return json({error:"Недостаточно Coins, нет свободного слота или достигнут лимит майнера"},409);
+    if(!res[0]?.meta?.changes){
+     const duplicate=await env.DB.prepare("SELECT miner_id,completed_at FROM purchase_idempotency WHERE telegram_id=? AND idempotency_key=?").bind(id,idempotencyKey).first();
+     if(duplicate&&String(duplicate.miner_id)===minerId&&duplicate.completed_at)return json(await player(env,u));
+     return json({error:"Недостаточно Coins, нет свободного слота или достигнут лимит майнера."},409);
+    }
+    if(!res[1]?.meta?.changes||!res[2]?.meta?.changes||!res[3]?.meta?.changes||!res[4]?.meta?.changes||!res[5]?.meta?.changes||!res[6]?.meta?.changes){
+     await env.DB.prepare("DELETE FROM purchase_idempotency WHERE telegram_id=? AND idempotency_key=? AND completed_at IS NULL").bind(id,idempotencyKey).run();
+     return json({error:"Покупка не завершилась полностью. Обновите магазин и повторите."},500);
+    }
     if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
      await recordReferralContribution(env,id,eventKey,"miner_purchase",1);
      await recordSnapshotProgress(env,id,eventKey,"miner_purchased",1,{miner_id:minerId,price:miner.price});
@@ -700,7 +722,7 @@ export default{async fetch(req,env){
      return json({success:true,status:"rejected"});
     }
     const eventKey="sponsor-task:"+taskId+":"+telegramId,metric=Number(claim.reward_xp||claim.reward_coins||1),statements=[
-     env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status='approved')<t.max_claims)").bind(String(u.id),taskId,telegramId,taskId),
+     env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<=t.max_claims)").bind(String(u.id),taskId,telegramId,taskId),
      env.DB.prepare("UPDATE players SET coins=coins+?,xp=xp+? WHERE telegram_id=? AND changes()>0").bind(claim.reward_coins,claim.reward_xp,telegramId),
      env.DB.prepare("WITH guard AS (SELECT changes() AS applied) INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? FROM guard WHERE applied>0 AND ?>0 UNION ALL SELECT ?,'sponsor_task_reward','xp',?,? FROM guard WHERE applied>0 AND ?>0").bind(telegramId,claim.reward_coins,taskId,claim.reward_coins,telegramId,claim.reward_xp,taskId,claim.reward_xp)
     ];
@@ -740,11 +762,11 @@ export default{async fetch(req,env){
     }
     const claimStatus=task.verification_type==="manual_review"?"pending":"approved";
     if(claimStatus==="pending"){
-     const inserted=await env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) VALUES(?,?,?,?,?)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp).run();
-     if(!inserted.meta?.changes)return json({error:"Заявка уже существует."},409);
+     const inserted=await env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<t.max_claims)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp,taskId).run();
+     if(!inserted.meta?.changes)return json({error:"Заявка уже существует или лимит участников задания исчерпан."},409);
     }else{
      const eventKey="sponsor-task:"+taskId+":"+id,metric=Number(task.reward_xp||task.reward_coins||1),statements=[
-      env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) VALUES(?,?,?,?,?)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp),
+      env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<t.max_claims)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp,taskId),
       env.DB.prepare("UPDATE players SET coins=coins+?,xp=xp+? WHERE telegram_id=? AND changes()>0").bind(task.reward_coins,task.reward_xp,id),
       env.DB.prepare("WITH guard AS (SELECT changes() AS applied) INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? FROM guard WHERE applied>0 AND ?>0 UNION ALL SELECT ?,'sponsor_task_reward','xp',?,? FROM guard WHERE applied>0 AND ?>0").bind(id,task.reward_coins,taskId,task.reward_coins,id,task.reward_xp,taskId,task.reward_xp)
      ];

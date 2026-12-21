@@ -13,7 +13,7 @@ document.getElementById("languageToggle")?.addEventListener("click",()=>setLangu
 const tg=window.Telegram?.WebApp;
 if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#090e1b");tg.setBackgroundColor?.("#090e1b")}
 const $=id=>document.getElementById(id);
-let state={coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,miningCycleStartedAt:0,miningCycleEndsAt:0,miningClaimableCoins:0,miningClaimReady:false,autoClaim:false,language:"ru",upgradeLevel:0,nextUpgradeCost:2500,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],socialTasks:[],sponsorTasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null,referrals:null};
+let state={base:{level:1,name:"Basic",nextCost:5000},coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,miningCycleStartedAt:0,miningCycleEndsAt:0,miningClaimableCoins:0,miningClaimReady:false,autoClaim:false,language:"ru",upgradeLevel:0,nextUpgradeCost:2500,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],socialTasks:[],sponsorTasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null,referrals:null};
 function notice(s){$("notice").textContent=s}
 function accruedBalance(){return Number(state.coins||0)}
 function minerArt(id,level=0){
@@ -38,6 +38,13 @@ function renderPlayerProfile(){
  $("achievementGrid").innerHTML=achievements.map(x=>'<article class="achievement-card '+(x.unlocked?"unlocked":"locked")+'"><div class="achievement-icon">'+(x.unlocked?"🏆":"🔒")+'</div><div class="achievement-copy"><b>'+x.title+'</b><p>'+x.description+'</p><small>+'+x.rewardXp+' XP · +'+x.rewardCoins+' Coins</small></div><span class="achievement-state">'+(x.unlocked?"ПОЛУЧЕНО":"ЗАКРЫТО")+'</span></article>').join("");
  const avatar=$("profileAvatar");if(p.photoUrl){avatar.innerHTML='<img src="'+p.photoUrl+'" alt="Аватар Telegram">'}else{avatar.textContent=(name.trim()[0]||"👤").toUpperCase()}
 }
+function renderBaseUpgrade(){
+ const b=state.base||{level:1,nextCost:5000},level=Number(b.level||1),names=currentLanguage==="en"?["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"]:["Базовая","Неоновая лаборатория","Квантовая база","Ядро Титана","Галактическая империя"];
+ const descriptions=currentLanguage==="en"?["Starter mining room","Neon panels and enhanced lighting","Quantum energy lines and advanced structure","Premium golden rack and reactor lighting","Cosmic effects and the ultimate base"]:["Стартовая майнинг-комната","Неоновые панели и усиленное освещение","Квантовые энергетические линии и продвинутая конструкция","Премиальная золотая стойка и подсветка реактора","Космические эффекты и максимальный уровень базы"];
+ const el=$("baseUpgradeCard");if(!el)return;
+ const room=document.querySelector(".room");if(room){room.classList.remove("base-level-1","base-level-2","base-level-3","base-level-4","base-level-5");room.classList.add("base-level-"+level)}
+ el.innerHTML='<div class="base-upgrade-head"><div><span class="eyebrow">'+(currentLanguage==="en"?"BASE DEVELOPMENT":"РАЗВИТИЕ БАЗЫ")+'</span><h3>'+names[level-1]+'</h3><p>'+descriptions[level-1]+'</p></div><div class="base-level-mark">L'+level+'</div></div><div class="base-level-track">'+names.map((n,i)=>'<span class="'+(i<level?"active":"")+'"></span>').join("")+'</div><div class="base-upgrade-foot"><small>'+(currentLanguage==="en"?"BASE LEVEL ":"УРОВЕНЬ БАЗЫ ")+level+' / 5 · '+(currentLanguage==="en"?"Counts toward future Snapshot":"Учитывается в будущем Snapshot")+'</small>'+(level>=5?'<b class="base-max">'+(currentLanguage==="en"?"MAX LEVEL":"МАКСИМАЛЬНЫЙ УРОВЕНЬ")+'</b>':'<button id="baseUpgradeBtn" class="base-upgrade-btn" '+(!state.authenticated||state.busy||state.coins<Number(b.nextCost)?"disabled":"")+'>'+(currentLanguage==="en"?"UPGRADE · ":"УЛУЧШИТЬ · ")+Number(b.nextCost).toLocaleString("ru-RU")+' 🪙</button>')+'</div>';
+}
 function renderMiningPanel(){
  const now=Math.floor(Date.now()/1000),end=Number(state.miningCycleEndsAt||0),ready=!!state.miningClaimReady;
  const left=Math.max(0,end-now),h=Math.floor(left/3600),m=Math.floor(left%3600/60),s=left%60;
@@ -49,6 +56,8 @@ function renderMiningPanel(){
  const autoState=$("autoClaimState");if(autoState)autoState.textContent=state.autoClaim?(currentLanguage==="en"?"AUTO-CLAIM ACTIVE · LIFETIME":"АВТОСБОР АКТИВЕН · НАВСЕГДА"):(currentLanguage==="en"?"Unlock forever · 250 Telegram Stars":"Разблокировать навсегда · 250 Telegram Stars");
 }
 function render(){
+ renderBaseUpgrade();
+ const baseLabel=$("baseLevelLabel");if(baseLabel)baseLabel.textContent=(currentLanguage==="en"?"YOUR BASE · LEVEL ":"ВАША БАЗА · УРОВЕНЬ ")+Number(state.base?.level||1);
  $("coins").textContent=accruedBalance().toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});$("gems").textContent=state.gems??0;$("playerLevel").textContent=String((state.progression||{}).level||1).padStart(2,"0");$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 10";$("rackCount").textContent=(state.owned||0)+"/10";$("earning").textContent=Number(state.ratePerHour||0).toFixed(2);
  renderMiningPanel();
  $("inventoryOwned").textContent=state.owned||0;$("inventoryPower").textContent=(state.power||0)+" TH/s";
@@ -59,6 +68,13 @@ function render(){
  $("inventoryGrid").innerHTML=ownedMiners.map(({miner:m,instance:x})=>{const level=Number(x.upgrade_level||0),bonus=level*5,power=Number(m.power)+bonus,refund=Math.floor(Number(m.price)*0.25),cost=level>=5?0:2500*(level+1),hour=Number(m.income_per_hour??Number(m.power)*0.30)+bonus*0.30;return '<article class="inventory-item">'+minerArt(m.id,level)+'<div class="inventory-item-copy"><b>'+m.name+' · '+m.rarity.toUpperCase()+'</b><p>'+(currentLanguage==="en"?"Power: ":"Мощность: ")+power+' TH/s · '+(currentLanguage==="en"?"Level: ":"Уровень: ")+level+'/5</p><p>'+(currentLanguage==="en"?"Income: ":"Доход: ")+hour.toFixed(2)+(currentLanguage==="en"?" Coins/h · ":" Coins/ч · ")+(hour*4).toFixed(2)+(currentLanguage==="en"?" per cycle":" за цикл")+'</p><div class="inventory-actions"><button class="upgrade-btn" data-upgrade-instance="'+x.instance_id+'" '+(!state.authenticated||state.upgradeBusy||level>=5||state.coins<cost?"disabled":"")+'>'+(level>=5?(currentLanguage==="en"?"MAX LEVEL":"МАКС. УРОВЕНЬ"):(currentLanguage==="en"?"UPGRADE · ":"УЛУЧШИТЬ · ")+cost.toLocaleString("ru-RU")+" 🪙")+'</button><button class="task-claim" data-sell-instance="'+x.instance_id+'" data-miner-name="'+m.name+'" '+(!state.authenticated?"disabled":"")+'>'+(currentLanguage==="en"?"SELL · ":"ПРОДАТЬ · ")+refund+' Coins</button></div></div></article>'}).join("")||'<div class="shop-empty">Пока нет оборудования.</div>';
  const installed=ownedMiners.map(x=>({name:x.miner.name,power:Number(x.miner.power)+Number(x.instance.upgrade_level||0)*5,level:x.instance.upgrade_level,id:x.miner.id}));for(let i=0;i<10;i++){const slot=$("slot"+i),m=installed[i];if(!slot)continue;slot.classList.toggle("filled",!!m);slot.innerHTML=m?minerArt(m.id,m.level):"＋";slot.setAttribute("aria-label",m?"Установлен "+m.name+" · "+m.power+" TH/s":"Пустой слот")}
 }
+$("baseUpgradeCard")?.addEventListener("click",async ev=>{
+ const btn=ev.target.closest("#baseUpgradeBtn");if(!btn||btn.disabled)return;
+ btn.disabled=true;state.busy=true;
+ try{const d=await api("/api/base/upgrade");state={...state,...d,authenticated:true};notice(currentLanguage==="en"?"Base upgraded successfully!":"Майнинг-база улучшена! Прогресс сохранён.");}
+ catch(e){notice((currentLanguage==="en"?"Base upgrade failed: ":"Не удалось улучшить базу: ")+e.message);}
+ finally{state.busy=false;render()}
+});
 async function api(path,body){
  const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:body?JSON.stringify(body):undefined,cache:"no-store"});
  let d;try{d=await r.json()}catch{throw Error("Сервер вернул некорректный ответ")}

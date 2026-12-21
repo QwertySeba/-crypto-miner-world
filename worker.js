@@ -197,6 +197,31 @@ async function syncAchievements(env,id){
  }
  return defs;
 }
+async function drainProgressEventOutbox(env,limit=25){
+ if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1")return {processed:0,skipped:true};
+ const now=Math.floor(Date.now()/1000),rows=await env.DB.prepare("SELECT * FROM progress_event_outbox WHERE status='pending' OR (status='processing' AND COALESCE(locked_until,0)<=?) ORDER BY outbox_id LIMIT ?").bind(now,Math.max(1,Math.min(100,Number(limit)||25))).all();
+ let processed=0;
+ for(const event of rows.results||[]){
+  const lock=await env.DB.prepare("UPDATE progress_event_outbox SET status='processing',attempts=attempts+1,locked_until=?,last_error=NULL WHERE outbox_id=? AND (status='pending' OR (status='processing' AND COALESCE(locked_until,0)<=?))").bind(now+120,event.outbox_id,now).run();
+  if(!lock.meta?.changes)continue;
+  try{
+   if(Number(event.xp_amount)>0&&event.week_key){
+    const statements=[env.DB.prepare("INSERT OR IGNORE INTO xp_events(telegram_id,week_key,amount,source_event_key) VALUES(?,?,?,?)").bind(String(event.telegram_id),String(event.week_key),Number(event.xp_amount),String(event.event_key))];
+    if(event.season_id)statements.push(env.DB.prepare("INSERT OR IGNORE INTO season_xp_events(season_id,telegram_id,amount,created_at,source_event_key) VALUES(?,?,?,?,?)").bind(String(event.season_id),String(event.telegram_id),Number(event.xp_amount),Number(event.occurred_at)||now,String(event.event_key)));
+    await env.DB.batch(statements);
+   }
+   if(event.snapshot_event_type)await recordSnapshotProgress(env,event.telegram_id,event.event_key,event.snapshot_event_type,Number(event.snapshot_metric_value)||0,event.snapshot_metadata_json?JSON.parse(event.snapshot_metadata_json):{});
+   if(event.referral_event_type)await recordReferralContribution(env,event.telegram_id,event.event_key,event.referral_event_type,Number(event.referral_metric_value)||0,Number(event.occurred_at)||now);
+   const done=await env.DB.prepare("UPDATE progress_event_outbox SET status='processed',processed_at=?,locked_until=NULL,last_error=NULL WHERE outbox_id=? AND status='processing'").bind(Math.floor(Date.now()/1000),event.outbox_id).run();
+   if(done.meta?.changes)processed++;
+  }catch(error){
+   const message=String(error?.message||error).slice(0,1000);
+   await env.DB.prepare("UPDATE progress_event_outbox SET status='pending',locked_until=NULL,last_error=? WHERE outbox_id=? AND status='processing'").bind(message,event.outbox_id).run();
+   console.error("progress_outbox_event_failed",JSON.stringify({outbox_id:event.outbox_id,event_key:event.event_key,error:message}));
+  }
+ }
+ return {processed};
+}
 async function recordSnapshotProgress(env,id,eventKey,eventType,metricValue=1,metadata={}){
  const key=String(eventKey),now=Math.floor(Date.now()/1000);
  await env.DB.prepare("INSERT OR IGNORE INTO snapshot_progress_events(telegram_id,event_key,event_type,metric_value,occurred_at,source_table,source_id,metadata_json) VALUES(?,?,?,?,?,'worker',?,?)").bind(String(id),key,String(eventType),Number(metricValue)||0,now,key,JSON.stringify(metadata||{})).run();
@@ -697,17 +722,23 @@ export default{async fetch(req,env){
     if(task==="mining_setup"){reward=50;const q=await env.DB.prepare("SELECT COALESCE(SUM(quantity),0) quantity FROM inventory WHERE telegram_id=?").bind(id).first();available=(q.quantity||0)>0}
     if(!reward)return json({error:"Неизвестное задание"},400);
     if(!available)return json({error:"Сначала выполни условие задания"},409);
-    const granted=await env.DB.batch([
+    const eventKey="daily-task:"+day+":"+task;
+    const statements=[
      env.DB.prepare("INSERT OR IGNORE INTO daily_claims(telegram_id,claim_date,task_id,reward) VALUES(?,?,?,?)").bind(id,day,task,reward),
      env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=? AND changes()>0").bind(reward,id),
      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'task_reward','coins',?,? WHERE changes()>0").bind(id,reward,task),
      env.DB.prepare("UPDATE players SET xp=xp+10 WHERE telegram_id=? AND changes()>0").bind(id),
      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'task_reward','xp',10,? WHERE changes()>0").bind(id,task)
-    ]);
+    ];
+    if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'daily_task',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),10,'daily_task_claimed',?,json_object('task_id',?),'daily_task:'||?,10 WHERE changes()>0").bind(id,eventKey,reward,task,task));
+    const granted=await env.DB.batch(statements);
     if(!granted[0]?.meta?.changes)return json({error:"Награда за сегодня уже получена"},409);
     if(!granted[1]?.meta?.changes||!granted[2]?.meta?.changes||!granted[3]?.meta?.changes||!granted[4]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду. Обратитесь в поддержку."},500);
-    await recordXpEvents(env,id,10);
-    await recordReferralContribution(env,id,"daily-task:"+day+":"+task,"daily_task:"+task,10);await recordSnapshotProgress(env,id,"daily-task:"+day+":"+task,"daily_task_claimed",reward,{task_id:task});
+    if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
+     await recordXpEvents(env,id,10);
+     await recordReferralContribution(env,id,eventKey,"daily_task:"+task,10);
+     await recordSnapshotProgress(env,id,eventKey,"daily_task_claimed",reward,{task_id:task});
+    }
     return json({success:true,reward,task_id:task,profile:await player(env,u)});
    }
    return json({error:"Маршрут не найден"},404);
@@ -717,4 +748,4 @@ export default{async fetch(req,env){
  if(url.pathname==="/styles.css")return new Response(CSS,{headers:{"Content-Type":"text/css; charset=utf-8","Cache-Control":"no-store"}});
  if(url.pathname==="/app.js")return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  return new Response("Not found",{status:404});
-},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainBotNotificationOutbox(env)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 1 * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 1 * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};

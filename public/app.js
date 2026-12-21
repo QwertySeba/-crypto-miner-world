@@ -1,25 +1,21 @@
 const tg=window.Telegram?.WebApp;
 if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#090e1b");tg.setBackgroundColor?.("#090e1b")}
 const $=id=>document.getElementById(id);
-let state={coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,upgradeLevel:0,nextUpgradeCost:250,authenticated:false,busy:false,upgradeBusy:false};
+let state={coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,upgradeLevel:0,nextUpgradeCost:250,authenticated:false,busy:false,upgradeBusy:false,miners:[]};
 function notice(s){$("notice").textContent=s}
 function accruedBalance(){
  const elapsed=state.miningUpdatedAt?Math.max(0,Date.now()/1000-state.miningUpdatedAt):0;
  return Number(state.coins||0)+Number(state.fractionalCoins||0)+elapsed*Number(state.ratePerHour||0)/3600;
 }
+function minerArt(id){const c=id==="pixel-miner-legendary"?"#ffd36b":id==="pixel-miner-epic"?"#c18cff":id==="pixel-miner-rare"?"#63d7ff":"#66edff";return '<div class="miner-art"><div class="pixel-miner" style="border-color:'+c+'"><i></i><i></i><i></i><i></i></div></div>'}
 function render(){
- $("coins").textContent=accruedBalance().toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
- $("gems").textContent=state.gems??0;
- $("power").textContent=(state.power||0)+" TH/s";
- $("owned").textContent=(state.owned||0)+" / 3";
- $("rackCount").textContent=(state.owned||0)+"/3";
- $("earning").textContent=Number(state.ratePerHour||0).toFixed(2);
+ $("coins").textContent=accruedBalance().toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});$("gems").textContent=state.gems??0;$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 3";$("rackCount").textContent=(state.owned||0)+"/3";$("earning").textContent=Number(state.ratePerHour||0).toFixed(2);
  $("upgradeLevel").textContent=(state.upgradeLevel||0)+" / 5";$("upgradeBonus").textContent="+"+((state.upgradeLevel||0)*5)+" TH/s";$("upgradeCost").textContent=state.upgradeLevel>=5?"МАКСИМУМ":Number(state.nextUpgradeCost||250).toLocaleString("ru-RU")+" 🪙";$("upgradeBtn").disabled=!state.authenticated||state.upgradeBusy||state.owned<1||state.upgradeLevel>=5||state.coins<state.nextUpgradeCost;$("upgradeBtn").innerHTML=state.upgradeBusy?"УЛУЧШАЕМ…":state.upgradeLevel>=5?"МАКСИМАЛЬНЫЙ УРОВЕНЬ":"УЛУЧШИТЬ <span>↗</span>";
- $("inventoryOwned").textContent=state.owned||0;
- $("inventoryPower").textContent=(state.power||0)+" TH/s";
- $("buyBtn").disabled=state.busy||!state.authenticated||state.coins<500||state.owned>=3;
- $("buyBtn").innerHTML=state.busy?"ОБРАБОТКА… <span>⌛</span>":state.owned>=3?"ВСЕ СЛОТЫ ЗАНЯТЫ <span>✓</span>":state.coins<500?"НАКОПИТЕ COINS <span>⌛</span>":'ПРИОБРЕСТИ МАЙНЕР <span>↗</span>';
- for(let i=0;i<3;i++){const slot=$("slot"+i);slot.classList.toggle("filled",i<(state.owned||0));slot.innerHTML=i<(state.owned||0)?'<div class="pixel-miner"><i></i><i></i><i></i><i></i></div>':'＋';slot.setAttribute("aria-label",i<(state.owned||0)?"Установленный Pixel Miner I":"Пустой слот")}
+ $("inventoryOwned").textContent=state.owned||0;$("inventoryPower").textContent=(state.power||0)+" TH/s";
+ const list=state.miners||[];
+ $("shopGrid").innerHTML=list.map(m=>{const r=(m.rarity||"common").toLowerCase(),q=Number(m.quantity||0),blocked=state.busy||!state.authenticated||state.coins<Number(m.price)||state.owned>=3||q>=Number(m.max_per_player||3),label=q>=Number(m.max_per_player||3)?"ЛИМИТ ДОСТИГНУТ":state.owned>=3?"НЕТ СЛОТОВ":state.coins<m.price?"НАКОПИТЕ COINS":"ПРИОБРЕСТИ";return '<article class="miner-card">'+minerArt(m.id)+'<div class="miner-info"><b>'+m.name+'</b><span class="rarity '+r+'">◆ '+r.toUpperCase()+'</span><small>Мощность <strong>'+m.power+' TH/s</strong></small><small>Установлено <strong>'+q+' / '+m.max_per_player+'</strong></small></div><div class="miner-price"><b>'+Number(m.price).toLocaleString("ru-RU")+' 🪙</b><small>'+m.description+'</small></div><div class="miner-description">'+m.details+'</div><button class="primary-btn" data-buy-miner="'+m.id+'" '+(blocked?"disabled":"")+'>'+label+' <span>↗</span></button></article>'}).join("");
+ $("inventoryGrid").innerHTML=list.filter(m=>Number(m.quantity)>0).map(m=>'<article class="inventory-item">'+minerArt(m.id)+'<div><b>'+m.name+' · '+m.rarity.toUpperCase()+'</b><p>Количество: '+m.quantity+' · Мощность: '+(m.power*m.quantity)+' TH/s · Улучшение: '+m.upgrade_level+'/5</p></div></article>').join("")||'<div class="shop-empty">Пока нет оборудования.</div>';
+ const installed=list.filter(x=>Number(x.quantity)>0).flatMap(x=>Array(Number(x.quantity)).fill(x));for(let i=0;i<3;i++){const slot=$("slot"+i),m=installed[i];slot.classList.toggle("filled",!!m);slot.innerHTML=m?minerArt(m.id):"＋";slot.setAttribute("aria-label",m?"Установлен "+m.name:"Пустой слот")}
 }
 async function api(path,body){
  const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:body?JSON.stringify(body):undefined,cache:"no-store"});
@@ -35,14 +31,7 @@ async function load(){
  if(!tg?.initData){notice("ДЕМО-РЕЖИМ: откройте игру через Telegram. Игровой прогресс доступен после авторизации.");render();return}
  try{await refreshProfile(true)}catch(e){state.authenticated=false;notice("Ошибка загрузки профиля: "+e.message);render()}
 }
-$("buyBtn").addEventListener("click",async()=>{
- if(state.busy||state.owned>=3||state.coins<500)return;
- if(!state.authenticated){notice("Откройте игру через меню Telegram-бота.");return}
- state.busy=true;render();
- try{const d=await api("/api/buy",{miner_id:"pixel-miner-1"});state={...state,...d,authenticated:true};notice("Майнер успешно куплен и установлен!")}
- catch(e){notice("Покупка не выполнена: "+e.message)}
- finally{state.busy=false;render()}
-});
+$("shopGrid").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-buy-miner]");if(!btn||state.busy)return;const id=btn.dataset.buyMiner,m=(state.miners||[]).find(x=>x.id===id);if(!m||!state.authenticated)return;state.busy=true;render();try{const d=await api("/api/buy",{miner_id:id});state={...state,...d,authenticated:true};notice("Майнер "+m.name+" приобретён и установлен!")}catch(e){notice("Покупка не выполнена: "+e.message)}finally{state.busy=false;render()}});
 $("upgradeBtn").addEventListener("click",async()=>{if(state.upgradeBusy||!state.authenticated||state.owned<1||state.upgradeLevel>=5||state.coins<state.nextUpgradeCost)return;state.upgradeBusy=true;render();try{const d=await api("/api/upgrade",{});state={...state,...d,authenticated:true};notice("Улучшение установлено! Мощность майнеров увеличена.")}catch(e){notice("Не удалось улучшить оборудование: "+e.message)}finally{state.upgradeBusy=false;render()}});
 for(let i=0;i<3;i++)$("slot"+i).addEventListener("click",()=>notice(i<(state.owned||0)?"В этом слоте установлен PIXEL MINER I · 10 TH/s":"Пустой слот. Приобретите майнер в магазине."));
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{

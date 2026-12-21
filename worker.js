@@ -617,16 +617,17 @@ export default{async fetch(req,env){
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id) VALUES(?,?,?,?)").bind(String(u.id),"claim_rejected",taskId,telegramId).run();
      return json({success:true,status:"rejected"});
     }
-    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status='approved')<t.max_claims)").bind(String(u.id),taskId,telegramId,taskId).run();
-    if(!updated.meta?.changes)return json({error:"Заявка уже обработана, задание неактивно или лимит участников исчерпан."},409);
-    try{
-     const statements=[];
-     if(claim.reward_coins>0){statements.push(env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(claim.reward_coins,telegramId));statements.push(env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'sponsor_task_reward','coins',?,?)").bind(telegramId,claim.reward_coins,taskId))}
-     if(claim.reward_xp>0){statements.push(env.DB.prepare("UPDATE players SET xp=xp+? WHERE telegram_id=?").bind(claim.reward_xp,telegramId));statements.push(env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'sponsor_task_reward','xp',?,?)").bind(telegramId,claim.reward_xp,taskId))}
-     if(statements.length)await env.DB.batch(statements);
-     if(Number(claim.reward_xp)>0)await recordXpEvents(env,telegramId,claim.reward_xp);await recordReferralContribution(env,telegramId,"sponsor-task:"+taskId+":"+telegramId,"sponsor_task:"+taskId,Number(claim.reward_xp||claim.reward_coins||1));
-     await recordSnapshotProgress(env,telegramId,"sponsor-task:"+taskId+":"+telegramId,"sponsor_task_approved",Number(claim.reward_xp||claim.reward_coins||1),{task_id:taskId,reward_coins:claim.reward_coins,reward_xp:claim.reward_xp});
-    }catch(e){await env.DB.prepare("UPDATE sponsor_task_claims SET status='pending',reviewed_at=NULL,reviewer_id=NULL WHERE task_id=? AND telegram_id=?").bind(taskId,telegramId).run();throw e}
+    const approved=await env.DB.batch([
+     env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status='approved')<t.max_claims)").bind(String(u.id),taskId,telegramId,taskId),
+     env.DB.prepare("UPDATE players SET coins=coins+?,xp=xp+? WHERE telegram_id=? AND changes()>0").bind(claim.reward_coins,claim.reward_xp,telegramId),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? WHERE EXISTS(SELECT 1 FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='approved') AND ?>0").bind(telegramId,claim.reward_coins,taskId,taskId,telegramId,claim.reward_coins),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','xp',?,? WHERE EXISTS(SELECT 1 FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='approved') AND ?>0").bind(telegramId,claim.reward_xp,taskId,taskId,telegramId,claim.reward_xp)
+    ]);
+    if(!approved[0]?.meta?.changes)return json({error:"Заявка уже обработана, задание неактивно или лимит участников исчерпан."},409);
+    if(!approved[1]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду спонсора."},500);
+    if(Number(claim.reward_xp)>0)await recordXpEvents(env,telegramId,claim.reward_xp);
+    await recordReferralContribution(env,telegramId,"sponsor-task:"+taskId+":"+telegramId,"sponsor_task:"+taskId,Number(claim.reward_xp||claim.reward_coins||1));
+    await recordSnapshotProgress(env,telegramId,"sponsor-task:"+taskId+":"+telegramId,"sponsor_task_approved",Number(claim.reward_xp||claim.reward_coins||1),{task_id:taskId,reward_coins:claim.reward_coins,reward_xp:claim.reward_xp});
     await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id,details) VALUES(?,?,?,?,?)").bind(String(u.id),"claim_approved",taskId,telegramId,JSON.stringify({reward_coins:claim.reward_coins,reward_xp:claim.reward_xp})).run();
     return json({success:true,status:"approved",reward_coins:claim.reward_coins,reward_xp:claim.reward_xp});
    }

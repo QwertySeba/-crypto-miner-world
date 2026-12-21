@@ -20,3 +20,19 @@
 
 /* Player profile */
 .profile-hero{display:flex;align-items:center;gap:13px;padding:17px;background:linear-gradient(120deg,#1d3657,#20284a);border:1px solid #45638d;border-radius:16px;position:relative;overflow:hidden}.profile-avatar{width:68px;height:68px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#66eaff,#7568ff);color:#10182b;font-size:28px;font-weight:900;border:3px solid #a2edff;box-shadow:0 0 22px #55dfff55;overflow:hidden}.profile-avatar img{width:100%;height:100%;object-fit:cover}.profile-identity{display:grid;gap:5px;min-width:0}.profile-identity b{font-size:17px;overflow-wrap:anywhere}.profile-identity span{font-size:11px;color:#75e4ff}.profile-identity small{font-size:9px;color:#92a7c8}.profile-status{margin-left:auto;align-self:flex-start;white-space:nowrap;font-size:8px;color:#71edb3}.profile-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:13px 0}.profile-stats>div{padding:14px;background:linear-gradient(145deg,#1b2942,#141f33);border:1px solid #3b5278;border-radius:12px}.profile-stats small,.profile-stats b{display:block}.profile-stats small{font-size:9px;color:#9eb2d1}.profile-stats b{font-size:18px;margin-top:8px}.profile-details{padding:5px 15px;background:#17243a;border:1px solid #354d70;border-radius:13px}.profile-details>div{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #344765;font-size:10px}.profile-details>div:last-child{border:0}.profile-details span{color:#91a5c4}.profile-details b{text-align:right;color:#e8f1ff}.profile-note{margin-top:12px;padding:15px;border:1px solid #286a68;border-radius:12px;background:linear-gradient(110deg,#123439,#172b3b)}.profile-note b{font-size:10px;color:#7ce8c2}.profile-note p{font-size:10px;line-height:1.55;color:#a6c4c7;margin:7px 0 0}.bottom-nav button small{font-size:7px}@media(max-width:380px){.bottom-nav button span{font-size:18px}.bottom-nav button small{font-size:6px}.profile-status{display:none}}
+
+/* XP, levels and achievements */
+.profile-progression{margin:13px 0;padding:15px;background:linear-gradient(120deg,#1b3150,#1d2945);border:1px solid #45638d;border-radius:13px}
+.profile-level-line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.profile-level-line b{font-size:12px;color:#8cecff}.profile-level-line span{font-size:9px;color:#a8bbd8;white-space:nowrap}
+.profile-xp-track{height:11px;border-radius:20px;background:#0d1728;border:1px solid #405a7d;overflow:hidden}
+.profile-xp-track i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#4c8cff,#67e8f5,#75efb4);box-shadow:0 0 12px #58dfff88;transition:width .35s ease}
+.profile-progression>small{display:block;margin-top:9px;font-size:9px;color:#9eb3d1}
+.achievement-grid{display:grid;gap:9px}
+.achievement-card{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #354d70;border-radius:11px;background:linear-gradient(145deg,#1b2942,#141f33)}
+.achievement-card.unlocked{border-color:#397e79;background:linear-gradient(110deg,#173b3d,#172c3c)}
+.achievement-icon{width:39px;height:39px;flex-shrink:0;display:grid;place-items:center;border-radius:10px;background:#243b58;font-size:18px}
+.achievement-card.unlocked .achievement-icon{background:#285b54}
+.achievement-copy{flex:1;min-width:0}.achievement-copy b{font-size:10px}.achievement-copy p{font-size:9px;line-height:1.35;color:#9eafce;margin:4px 0}.achievement-copy small{font-size:8px;color:#ffdf8a}
+.achievement-state{font-size:7px;letter-spacing:.5px;color:#879ab8;white-space:nowrap;font-weight:900}
+.achievement-card.unlocked .achievement-state{color:#75efb4}

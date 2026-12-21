@@ -16,12 +16,14 @@ async function settleMiningBeforeEquipmentChange(env,id){
  const elapsed=Math.min(14400,Math.max(0,now-started));
  const rate=await miningRate(env,String(id)),total=elapsed*rate+Number(p.mining_remainder||0);
  const earned=Math.floor(total),remainder=total-earned;
- const results=await env.DB.batch([
+ const eventKey="mining-equipment-settlement:"+started+":"+now,statements=[
   env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_updated_at=? WHERE telegram_id=? AND mining_claim_ready=0 AND mining_cycle_started_at=? AND mining_cycle_ends_at=? AND mining_cycle_ends_at>?").bind(earned,remainder,now,now+14400,now,String(id),started,ends,now),
   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_settlement','coins',?,'equipment_change:'||? WHERE changes()>0 AND ?>0").bind(String(id),earned,String(started),earned)
- ]);
+ ];
+ if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json) SELECT ?,?,'mining_settlement',?,strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'mining_settlement',?,json_object('elapsed_seconds',?,'rate_per_hour',?) WHERE changes()>0 AND ?>0").bind(String(id),eventKey,now,earned,elapsed,rate,earned));
+ const results=await env.DB.batch(statements);
  if(!results[0]?.meta?.changes)return 0;
- if(earned>0)await recordSnapshotProgress(env,String(id),"mining-equipment-settlement:"+started+":"+now,"mining_settlement",earned,{elapsed_seconds:elapsed,rate_per_hour:rate});
+ if(earned>0&&String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1")await recordSnapshotProgress(env,String(id),eventKey,"mining_settlement",earned,{elapsed_seconds:elapsed,rate_per_hour:rate});
  return earned;
 }
 async function processMiningCycle(env,id){
@@ -33,13 +35,15 @@ async function processMiningCycle(env,id){
   const total=Number(p.mining_claim_ready)===1?Number(p.mining_claimable_coins||0):14400*rate+Number(p.mining_remainder||0);
   const reward=Number(p.mining_claim_ready)===1?total:Math.floor(total);
   const remainder=Number(p.mining_claim_ready)===1?Number(p.mining_remainder||0):total-reward;
-  const applied=await env.DB.batch([
+  const cycleEnd=Number(p.mining_cycle_ends_at||now),eventKey="mining-auto-claim:"+String(cycleEnd),statements=[
    env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_claimable_coins=0,mining_claim_ready=0 WHERE telegram_id=? AND auto_claim=1 AND mining_cycle_ends_at<=?").bind(reward,remainder,now,now+14400,id,now),
    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_auto_claim','coins',?,'4h_cycle' WHERE changes()>0 AND ?>0").bind(id,reward,reward)
-  ]);
-  if(applied[0]?.meta?.changes&&reward>0){
-   await recordReferralContribution(env,id,"mining-auto-claim:"+String(p.mining_cycle_ends_at),"mining_claim",reward,Number(p.mining_cycle_ends_at));
-   await recordSnapshotProgress(env,id,"mining-auto-claim:"+String(p.mining_cycle_ends_at),"mining_claimed",reward,{auto_claim:true,cycle_start:Number(p.mining_cycle_ends_at)-14400});
+  ];
+  if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'mining_auto_claim',?,strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'mining_claimed',?,json_object('auto_claim',1,'cycle_start',?),'mining_claim',? WHERE changes()>0 AND ?>0").bind(id,eventKey,cycleEnd,reward,cycleEnd-14400,reward,reward));
+  const applied=await env.DB.batch(statements);
+  if(applied[0]?.meta?.changes&&reward>0&&String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
+   await recordReferralContribution(env,id,eventKey,"mining_claim",reward,cycleEnd);
+   await recordSnapshotProgress(env,id,eventKey,"mining_claimed",reward,{auto_claim:true,cycle_start:cycleEnd-14400});
   }
   return;
  }
@@ -417,15 +421,16 @@ export default{async fetch(req,env){
     const p=await env.DB.prepare("SELECT mining_claim_ready,mining_claimable_coins FROM players WHERE telegram_id=?").bind(id).first();
     if(!p||Number(p.mining_claim_ready)!==1)return json({error:"Четырёхчасовой цикл ещё не завершён."},409);
     const reward=Number(p.mining_claimable_coins||0),now=Math.floor(Date.now()/1000);
-    const applied=await env.DB.batch([
+    const cycleEnd=Number(p.mining_cycle_ends_at||now),cycleKey=String(cycleEnd-14400),eventKey="mining-claim:"+cycleKey,statements=[
      env.DB.prepare("UPDATE players SET coins=coins+?,mining_claimable_coins=0,mining_claim_ready=0,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND mining_claim_ready=1").bind(reward,now,now+14400,id),
      env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'mining_claim','coins',?,'4h_cycle' WHERE changes()>0 AND ?>0").bind(id,reward,reward)
-    ]);
+    ];
+    if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'mining_claim',?,strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'mining_claimed',?,json_object('cycle_start',?),'mining_claim',? WHERE changes()>0 AND ?>0").bind(id,eventKey,cycleEnd,reward,cycleEnd-14400,reward,reward));
+    const applied=await env.DB.batch(statements);
     if(!applied[0]?.meta?.changes)return json({error:"Награда уже была забрана."},409);
-    if(reward>0){
-     const cycleKey=String(Number(p.mining_cycle_ends_at||now)-14400);
-     await recordReferralContribution(env,id,"mining-claim:"+cycleKey,"mining_claim",reward,Number(p.mining_cycle_ends_at||now));
-     await recordSnapshotProgress(env,id,"mining-claim:"+cycleKey,"mining_claimed",reward,{cycle_start:Number(p.mining_cycle_ends_at||now)-14400});
+    if(reward>0&&String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
+     await recordReferralContribution(env,id,eventKey,"mining_claim",reward,cycleEnd);
+     await recordSnapshotProgress(env,id,eventKey,"mining_claimed",reward,{cycle_start:cycleEnd-14400});
     }
     return json(await player(env,u));
    }

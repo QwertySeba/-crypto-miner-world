@@ -225,9 +225,12 @@ async function syncAchievements(env,id){
  }
  return defs;
 }
-async function drainProgressEventOutbox(env,limit=25){
+async function drainProgressEventOutbox(env,limit=25,onlyTelegramId=null){
  if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1")return {processed:0,skipped:true};
- const now=Math.floor(Date.now()/1000),rows=await env.DB.prepare("SELECT * FROM progress_event_outbox WHERE status='pending' OR (status='processing' AND COALESCE(locked_until,0)<=?) ORDER BY outbox_id LIMIT ?").bind(now,Math.max(1,Math.min(100,Number(limit)||25))).all();
+ const now=Math.floor(Date.now()/1000),maxRows=Math.max(1,Math.min(100,Number(limit)||25));
+ const rows=onlyTelegramId
+  ?await env.DB.prepare("SELECT * FROM progress_event_outbox WHERE telegram_id=? AND (status='pending' OR (status='processing' AND COALESCE(locked_until,0)<=?)) ORDER BY outbox_id LIMIT ?").bind(String(onlyTelegramId),now,maxRows).all()
+  :await env.DB.prepare("SELECT * FROM progress_event_outbox WHERE status='pending' OR (status='processing' AND COALESCE(locked_until,0)<=?) ORDER BY outbox_id LIMIT ?").bind(now,maxRows).all();
  let processed=0;
  for(const event of rows.results||[]){
   const lock=await env.DB.prepare("UPDATE progress_event_outbox SET status='processing',attempts=attempts+1,locked_until=?,last_error=NULL WHERE outbox_id=? AND (status='pending' OR (status='processing' AND COALESCE(locked_until,0)<=?))").bind(now+120,event.outbox_id,now).run();
@@ -420,6 +423,17 @@ export default{async fetch(req,env){
    const state=await env.DB.prepare("SELECT coins,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_cycle_rate,mining_remainder,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
    const count=await env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='mining_auto_claim'").bind(id).first();
    return json({coins:Number(state?.coins||0),autoClaim:!!state?.auto_claim,cycleStartedAt:Number(state?.mining_cycle_started_at||0),cycleEndsAt:Number(state?.mining_cycle_ends_at||0),cycleRate:Number(state?.mining_cycle_rate||0),remainder:Number(state?.mining_remainder||0),claimableCoins:Number(state?.mining_claimable_coins||0),claimReady:!!state?.mining_claim_ready,autoClaimTransactions:Number(count?.n||0)});
+  }
+  if(url.pathname==="/__staging/test/drain-outbox"){
+   const drained=await drainProgressEventOutbox(env,100,id);
+   const [outbox,snapshot,xp,seasonXp,referrals]=await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN status='processed' THEN 1 ELSE 0 END) processed,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) pending FROM progress_event_outbox WHERE telegram_id=?").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) total FROM snapshot_progress_events WHERE telegram_id=? AND event_type='mining_claimed'").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) total FROM xp_events WHERE telegram_id=?").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) total FROM season_xp_events WHERE telegram_id=?").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) total FROM referral_contribution_events WHERE contributor_id=?").bind(id).first()
+   ]);
+   return json({drained:Number(drained?.processed||0),outboxTotal:Number(outbox?.total||0),outboxProcessed:Number(outbox?.processed||0),outboxPending:Number(outbox?.pending||0),snapshotMiningClaims:Number(snapshot?.total||0),xpEvents:Number(xp?.total||0),seasonXpEvents:Number(seasonXp?.total||0),referralContributions:Number(referrals?.total||0)});
   }
   if(url.pathname==="/__staging/test/snapshot-cycle"){
    const miner=await env.DB.prepare("SELECT income_per_hour FROM miners WHERE id='pixel-miner-1'").first();

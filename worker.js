@@ -449,6 +449,10 @@ export default{async fetch(req,env){
    await env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) VALUES(?,'pixel-miner-1',0)").bind(childId).run();
    await recordReferralContribution(env,childId,"staging-referral-miner-purchase:"+id,"miner_purchase",500,now-60);
    await recordReferralContribution(env,childId,"staging-referral-mining-claim:"+id,"mining_claim",100,now);
+   await recordReferralContribution(env,childId,"staging-referral-miner-purchase:"+id,"miner_purchase",500,now-60);
+   await recordReferralContribution(env,childId,"staging-referral-mining-claim:"+id,"mining_claim",100,now);
+   await env.DB.prepare("DELETE FROM miner_instances WHERE telegram_id=?").bind(childId).run();
+   await env.DB.prepare("UPDATE inventory SET quantity=0 WHERE telegram_id=? AND miner_id='pixel-miner-1'").bind(childId).run();
    await drainProgressEventOutbox(env,100,id);
    await drainProgressEventOutbox(env,100,childId);
    const [levels,rewards,progress]=await Promise.all([

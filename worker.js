@@ -15,7 +15,8 @@ async function player(env,u){
  await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,'pixel-miner-1',0)").bind(id).run();
  await env.DB.prepare("UPDATE players SET mining_updated_at=unixepoch() WHERE telegram_id=? AND mining_updated_at=0").bind(id).run();
  await settle(env,id);
- await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=?").bind(u.username||null,(u.first_name||"Player").slice(0,80),id).run();\n const p=await env.DB.prepare("SELECT coins,gems,mining_updated_at,mining_remainder,created_at FROM players WHERE telegram_id=?").bind(id).first();
+ await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=?").bind(u.username||null,(u.first_name||"Player").slice(0,80),id).run();
+ const p=await env.DB.prepare("SELECT coins,gems,mining_updated_at,mining_remainder,created_at FROM players WHERE telegram_id=?").bind(id).first();
  const inv=await env.DB.prepare("SELECT COALESCE(SUM(i.quantity),0) quantity,COALESCE(SUM(i.quantity*(m.power+i.upgrade_level*5)),0) power,COALESCE(MAX(i.upgrade_level),0) upgrade_level FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=?").bind(id).first();
  const catalog=await env.DB.prepare("SELECT m.id,m.name,m.rarity,m.power,m.price,m.max_per_player,COALESCE(i.quantity,0) quantity,COALESCE(i.upgrade_level,0) upgrade_level FROM miners m LEFT JOIN inventory i ON i.miner_id=m.id AND i.telegram_id=? ORDER BY CASE m.rarity WHEN 'common' THEN 1 WHEN 'rare' THEN 2 WHEN 'epic' THEN 3 ELSE 4 END").bind(id).all();
  const descriptions={"pixel-miner-1":"СТАРТОВАЯ СЕРИЯ","pixel-miner-rare":"НЕОНОВАЯ СЕРИЯ","pixel-miner-epic":"КВАНТОВАЯ СЕРИЯ","pixel-miner-legendary":"СЕРИЯ NOVA"};

@@ -155,11 +155,22 @@ assert.equal(Number(finalProjection.snapshotMinerSales), 1, "Snapshot must recor
 assert.equal(Number(finalProjection.snapshotMiningClaims), 3, "All three successful mining claims must remain in Snapshot history");
 console.log("PASS miner sale Snapshot projection");
 
+const referral = await request("/__staging/test/referral-flow", "POST", {});
+assert.deepEqual(referral.contributions, [{ level: 1, count: 2 }, { level: 2, count: 2 }], "Referral contribution history must include two direct and two second-level events");
+assert.equal(referral.rewards.length, 2, "Only the inviter and invited user should receive fixed qualification rewards");
+assert.deepEqual(referral.rewards.map((reward) => ({ role: reward.role, amount: reward.amount, beneficiaryId: reward.beneficiaryId })).sort((a, b) => a.role.localeCompare(b.role)), [
+  { role: "invitee", amount: 500, beneficiaryId: referral.childId },
+  { role: "inviter", amount: 500, beneficiaryId: referral.parentId },
+]);
+assert.equal(referral.rewards.some((reward) => reward.beneficiaryId === referral.grandparentId), false, "Second-level referrals must not receive the fixed 500-token qualification bonus");
+assert.equal(referral.snapshotEvents.length, 2, "Qualified referral Snapshot events must be projected for inviter and invitee");
+console.log("PASS direct/second-level referral history and fixed 500-token qualification rules");
+
 console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

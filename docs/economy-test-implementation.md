@@ -1,0 +1,67 @@
+# Economy test implementation
+
+**Branch:** `economy-test-implementation`  
+**Status:** isolated implementation; validation-only workflow; not deployed.  
+**Production safety:** `main`, the production Worker, production D1, and player data are untouched.
+
+## Candidate values implemented in this branch
+
+| Miner | Coins price | Candidate base income/hour |
+|---|---:|---:|
+| Pixel | 500 | 7.2 |
+| Neon | 2,500 | 23 |
+| Quantum | 8,000 | 71 |
+| Nova | 22,000 | 202 |
+| Aether | 45,000 | 458 |
+
+- Miner upgrades multiply income by 1.08 per level, through L5.
+- Upgrade costs are 10%, 15%, 20%, 25%, and 30% of the miner's base price for levels 1–5.
+- Base multipliers are 1.00 / 1.12 / 1.28 / 1.48 / 1.75.
+- Base upgrade cost: `max(minimum, ceil(raw_farm_hourly_income × multiplier_delta × 336))`.
+- Minimum base upgrade costs: 500 / 1,000 / 2,000 / 4,000 Coins.
+- Miner sale refund: 30% of base purchase price; accrued mining settlement remains separately credited.
+- Existing miner Stars prices, 10 slots, four-hour cycle, and one-time Auto-claim price of 250 Stars remain unchanged.
+
+## Implemented code changes
+
+### Worker
+- Centralized candidate economy constants and calculation helpers.
+- Updated server-side miner upgrade pricing.
+- Updated dynamic base upgrade pricing.
+- Updated sale refund to 30%.
+- Updated farm rate aggregation to multiplicative miner upgrades and new base multipliers.
+- Added server-returned per-instance hourly income, next upgrade cost, sale refund, and upgrade payback.
+- Added base upgrade payback estimates.
+- Preserved existing atomic D1 batches and concurrency guards.
+
+### Active-cycle protection
+Migration `0002_economy_test.sql` adds nullable `players.mining_cycle_rate` and snapshots each unsettled player's old effective hourly rate before updating the miner catalog.
+- The snapshot applies to all unsettled cycles, including overdue cycles not yet marked claim-ready.
+- Auto-claim and manual claim clear the snapshot only after the old cycle has been settled.
+- Equipment-change settlement clears the snapshot after crediting elapsed time at the old rate.
+- The Mini App displays the active cycle's snapshot rate for its four-hour reward estimate while separately showing the current farm rate.
+
+**Important:** the migration must be applied to a disposable staging D1 database only. It must not be applied to production as part of this branch's validation.
+
+### Mini App
+- Inventory uses server-returned income, upgrade cost, and sale refund.
+- Inventory shows next-upgrade payback.
+- Base card shows next-base-upgrade payback.
+- RU/EN base multiplier descriptions match the candidate values.
+- Sale confirmation reflects the 30% refund.
+
+## Validation
+
+- A dedicated GitHub Actions workflow runs only syntax checks and tests. It does not run Wrangler or deploy.
+- Python regression tests cover catalog non-regression, multiplier levels, upgrade pricing, base pricing, mature-farm income, active-cycle protection, and UI/server contract.
+- Migration SQL was syntax-checked against a disposable in-memory SQLite schema with sample old-cycle data. The old effective rate was snapshotted before catalog updates, and claim-ready rows were left without an active-cycle snapshot.
+- A real staging D1 integration test remains outstanding because no separate staging database is configured in this repository.
+
+## Release blockers
+
+1. Create or designate a separate staging D1 database and bind it only to a staging Worker.
+2. Apply migration `0002_economy_test.sql` to that staging database once.
+3. Exercise purchase, sale, miner upgrade, base upgrade, manual claim, Auto-claim, and overdue-cycle scenarios.
+4. Verify balances, transaction counts, miner instance IDs, XP, referral history, and Snapshot records remain intact.
+5. Review inflation and Coin-sink assumptions.
+6. Obtain explicit approval before any production migration or deployment.

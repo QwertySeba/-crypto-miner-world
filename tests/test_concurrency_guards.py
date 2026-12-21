@@ -6,6 +6,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKER = (ROOT / "worker.js").read_text(encoding="utf-8")
+REFUND_MIGRATION = (ROOT / "migrations" / "0004_star_refund_state.sql").read_text(encoding="utf-8")
 
 class ConcurrencyGuardTests(unittest.TestCase):
     def setUp(self):
@@ -22,6 +23,27 @@ class ConcurrencyGuardTests(unittest.TestCase):
           CREATE TABLE transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,telegram_id TEXT,type TEXT,asset TEXT,amount INTEGER,reference TEXT);
           CREATE TABLE sponsor_tasks(task_id TEXT PRIMARY KEY,status TEXT,deleted_at INTEGER,starts_at INTEGER,ends_at INTEGER,max_claims INTEGER,reward_coins INTEGER,reward_xp INTEGER);
           CREATE TABLE sponsor_task_claims(task_id TEXT,telegram_id TEXT,status TEXT,reward_coins INTEGER,reward_xp INTEGER,UNIQUE(task_id,telegram_id));
+          CREATE TABLE star_payments(id INTEGER PRIMARY KEY,telegram_id TEXT NOT NULL,payload TEXT NOT NULL,charge_id TEXT,amount INTEGER NOT NULL,currency TEXT NOT NULL DEFAULT 'XTR',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT);
+        """);
+        con.executescript(REFUND_MIGRATION);
+        con.executescript("""
+          INSERT INTO star_payments(telegram_id,payload,amount) VALUES('u1','miner:m1:u1:nonce',50);
+        """);
+        con.executescript("""
+          INSERT INTO players(telegram_id,coins,xp) VALUES('u1',1000,0);
+        """);
+        con.executescript("""
+          INSERT INTO miners(id,price,max_per_player) VALUES('m1',100,10);
+        """);
+        con.executescript("""
+          INSERT INTO inventory(telegram_id,miner_id,quantity) VALUES('u1','m1',0);
+        """);
+        con.executescript("""
+          INSERT INTO sponsor_tasks(task_id,status,max_claims,reward_coins,reward_xp) VALUES('t1','active',1,10,1);
+        """);
+        con.commit()
+        con.close()
+    
           INSERT INTO players(telegram_id,coins,xp) VALUES('u1',1000,0);
           INSERT INTO miners(id,price,max_per_player) VALUES('m1',100,10);
           INSERT INTO inventory(telegram_id,miner_id,quantity) VALUES('u1','m1',0);
@@ -81,6 +103,48 @@ class ConcurrencyGuardTests(unittest.TestCase):
 
     def test_worker_contains_atomic_star_duplicate_guard(self):
         self.assertIn('latestPayment?.status==="paid"&&String(latestPayment.charge_id||"")===String(charge)', WORKER)
+
+    def test_worker_uses_leased_star_refund_state_and_reconciles_already_refunded(self):
+        self.assertIn("async function refundStarPaymentOnce", WORKER)
+        self.assertIn("status='refund_pending'", WORKER)
+        self.assertIn("refund_locked_until", WORKER)
+        self.assertIn("CHARGE_ALREADY_REFUNDED", WORKER)
+        self.assertIn("refund_attempts", REFUND_MIGRATION)
+
+    def test_parallel_refund_webhooks_can_claim_only_one_refund_lease(self):
+        barrier = threading.Barrier(2)
+        results = []
+        def claim(now):
+            con = self.connect()
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                cur = con.execute("""UPDATE star_payments
+                  SET status='refund_pending',refund_attempts=refund_attempts+1,refund_locked_until=?
+                  WHERE payload='miner:m1:u1:nonce' AND
+                  (status='pending' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))""",
+                  (now + 90, now))
+                con.commit()
+                results.append(cur.rowcount)
+            finally:
+                con.close()
+        def run():
+            barrier.wait()
+            claim(1000)
+        threads = [threading.Thread(target=run) for _ in range(2)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join()
+        self.assertEqual(sorted(results), [0, 1])
+        con = self.connect()
+        row = con.execute("SELECT status,refund_attempts,refund_locked_until FROM star_payments WHERE payload='miner:m1:u1:nonce'").fetchone()
+        con.close()
+        self.assertEqual(row, ("refund_pending", 1, 1090))
+
+        # A retry may acquire the lease after the prior worker has expired.
+        con = self.connect()
+        con.execute("UPDATE star_payments SET refund_locked_until=1099 WHERE payload='miner:m1:u1:nonce'")
+        con.commit()
+        con.close()
+        self.assertEqual(claim(1100) or 0, 1)
 
     def test_worker_requires_purchase_idempotency_key(self):
         self.assertIn('body.idempotency_key', WORKER)

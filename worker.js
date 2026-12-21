@@ -102,7 +102,8 @@ async function handleTelegramUpdate(req,env){
    // Payment confirmation and lifetime entitlement must commit together.
    const activated=await env.DB.batch([
     env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id),
-    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='paid' AND charge_id=?)").bind(id,payload,id,charge)
+    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='paid' AND charge_id=?) AND changes()>0").bind(id,payload,id,charge),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',-250,? WHERE changes()>0").bind(id,payload)
    ]);
    if(!activated[1]?.meta?.changes){
     const existing=await env.DB.prepare("SELECT auto_claim FROM players WHERE telegram_id=?").bind(id).first();
@@ -130,6 +131,7 @@ async function handleTelegramUpdate(req,env){
      await env.DB.prepare("UPDATE star_payments SET status='refunded',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
     }catch(e){
      console.error("miner_stars_refund_failed",JSON.stringify({payload,error:String(e?.message||e)}));
+     return json({error:"Не удалось вернуть Stars. Ожидается повторная обработка платежа."},500);
     }
     return json({ok:true});
    }

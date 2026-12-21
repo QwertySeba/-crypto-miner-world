@@ -118,7 +118,7 @@ async function handleTelegramUpdate(req,env){
    }
    await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
    await env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) VALUES(?,?,0)").bind(id,minerId).run();
-   if(minerId==="pixel-miner-legendary"||minerId==="pixel-miner-mythic")await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
+   // Auto-claim is a separate lifetime Stars purchase; miner purchases never unlock it.
    await env.DB.batch([
     env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND status='processing'").bind(charge,payload),
     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','stars',?,?)").bind(id,-Number(payment.amount),minerId)

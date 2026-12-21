@@ -83,6 +83,15 @@ function render(){
  const baseLabel=$("baseLevelLabel");if(baseLabel)baseLabel.textContent=(currentLanguage==="en"?"YOUR BASE · LEVEL ":"ВАША БАЗА · УРОВЕНЬ ")+Number(state.base?.level||1);
  $("coins").textContent=accruedBalance().toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});$("gems").textContent=state.gems??0;$("playerLevel").textContent=String((state.progression||{}).level||1).padStart(2,"0");$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 10";$("rackCount").textContent=(state.owned||0)+"/10";$("earning").textContent=Number(state.ratePerHour||0).toFixed(2);
  renderMiningPanel();
+ const kp=state.progression||{},kLevel=Number(kp.level||1),kXp=Number(kp.currentLevelXp||0),kNext=Number(kp.nextLevelXp||100),kPct=Math.max(0,Math.min(100,Number(kp.progress||0)));
+ $("koalaLevel").textContent=String(kLevel).padStart(2,"0");
+ $("koalaXpBar").style.width=kPct+"%";
+ $("koalaXpText").textContent=kXp.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU")+" / "+kNext.toLocaleString(currentLanguage==="en"?"en-US":"ru-RU")+" XP";
+ $("koalaXpHint").textContent=kLevel>=100?(currentLanguage==="en"?"MAX LEVEL":"МАКС. УРОВЕНЬ"):(currentLanguage==="en"?"Next: "+Number(kp.remaining||0).toLocaleString("en-US")+" XP":"До следующего уровня: "+Number(kp.remaining||0).toLocaleString("ru-RU")+" XP");
+ $("koalaGreeting").textContent=currentLanguage==="en"?"YOUR ADVENTURE STARTS HERE":"ТВОЁ ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ";
+ $("koalaSubline").textContent=currentLanguage==="en"?"Grow your hero, collect gear and discover new worlds.":"Развивай героя, собирай экипировку и открывай новые миры.";
+ $("koalaLevelLabel").textContent=currentLanguage==="en"?"KOALA LEVEL":"УРОВЕНЬ КОАЛЫ";
+ $("koalaAdventureBtn").innerHTML=(currentLanguage==="en"?"OPEN ARENA":"ОТКРЫТЬ АРЕНУ")+" <span>→</span>";
  $("inventoryOwned").textContent=state.owned||0;$("inventoryPower").textContent=(state.power||0)+" TH/s";
  renderPlayerProfile();
  const list=state.miners||[];
@@ -199,6 +208,7 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-de
 document.addEventListener("click",async ev=>{if(ev.target.id==="sponsorAdminRefresh")await loadSponsorAdminData()});
 $("sponsorTaskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-sponsor-claim]");if(!btn||btn.disabled)return;btn.disabled=true;btn.textContent="ОТПРАВЛЯЕМ…";try{const d=await api("/api/sponsor-tasks",{task_id:btn.dataset.sponsorClaim});notice(d.status==="pending"?"Задание отправлено на проверку.":"Задание подтверждено: награда начислена!");await refreshProfile()}catch(e){notice("Не удалось выполнить задание: "+e.message)}finally{await refreshSponsorTasks()}});
 for(let i=0;i<10;i++)$("slot"+i)?.addEventListener("click",()=>{const all=(state.miners||[]).flatMap(m=>(m.instances||[]).map(x=>({m,x})));const found=all[i];notice(found?found.m.name+" · "+(Number(found.m.power)+Number(found.x.upgrade_level||0)*5)+" TH/s · уровень "+found.x.upgrade_level+"/5":"Пустой слот. Приобретите майнер в магазине.")});
+$("koalaAdventureBtn")?.addEventListener("click",()=>document.querySelector('[data-tab="games"]')?.click());
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{
  const tab=btn.dataset.tab;if(tab==="rating"&&state.authenticated){refreshLeaderboard(state.leaderboardType||"weekly");refreshSeason();refreshReferrals()}document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
 }));

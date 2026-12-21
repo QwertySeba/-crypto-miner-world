@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 let state={coins:1000,gems:0,power:0,owned:0,authenticated:false,busy:false};
 function notice(s){$("notice").textContent=s}
 function render(){
- $("coins").textContent=Number(state.coins||0).toLocaleString("ru-RU");$("gems").textContent=state.gems??0;$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 3";$("rackCount").textContent="/"+(state.owned||0);$("earning").textContent=((state.power||0)*.025).toFixed(2);
+ $("coins").textContent=Number(state.coins||0).toLocaleString("ru-RU");$("gems").textContent=state.gems??0;$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 3";$("rackCount").textContent=(state.owned||0)+"/3";$("earning").textContent=((state.power||0)*.025).toFixed(2);
  $("inventoryOwned").textContent=state.owned||0;$("inventoryPower").textContent=(state.power||0)+" TH/s";
  $("buyBtn").disabled=state.busy||state.coins<500||state.owned>=3;$("buyBtn").innerHTML=state.busy?"ОБРАБОТКА… <span>⌛</span>":state.owned>=3?"ВСЕ СЛОТЫ ЗАНЯТЫ <span>✓</span>":state.coins<500?"НЕДОСТАТОЧНО COINS <span>🔒</span>":'ПРИОБРЕСТИ МАЙНЕР <span>↗</span>';
  for(let i=0;i<3;i++){const slot=$("slot"+i);slot.classList.toggle("filled",i<(state.owned||0));slot.innerHTML=i<(state.owned||0)?'<div class="pixel-miner"><i></i><i></i><i></i><i></i></div>':'＋';slot.setAttribute("aria-label",i<(state.owned||0)?"Установленный Pixel Miner I":"Пустой слот");}

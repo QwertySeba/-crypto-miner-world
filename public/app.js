@@ -71,7 +71,7 @@ function render(){
 $("baseUpgradeCard")?.addEventListener("click",async ev=>{
  const btn=ev.target.closest("#baseUpgradeBtn");if(!btn||btn.disabled)return;
  btn.disabled=true;state.busy=true;
- try{const d=await api("/api/base/upgrade");state={...state,...d,authenticated:true};notice(currentLanguage==="en"?"Base upgraded successfully!":"Майнинг-база улучшена! Прогресс сохранён.");}
+ try{const d=await api("/api/base/upgrade",{});state={...state,...d,authenticated:true};notice(currentLanguage==="en"?"Base upgraded successfully!":"Майнинг-база улучшена! Прогресс сохранён.");}
  catch(e){notice((currentLanguage==="en"?"Base upgrade failed: ":"Не удалось улучшить базу: ")+e.message);}
  finally{state.busy=false;render()}
 });

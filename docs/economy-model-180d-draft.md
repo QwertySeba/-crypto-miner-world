@@ -88,9 +88,9 @@ Rationale:
 
 | Activity | 10 Pixel slots | Base L5 | 10 Aether L5 | End-state income/hour | Daily income | Coins remaining at day 180 |
 |---|---:|---:|---:|---:|---:|---:|
-| Low — 8 h/day | Day 26 | Day 52 | Day 122 | 11,776.7 | 94,213 | 5.51m |
-| Medium — 16 h/day | Day 14 | Day 27 | Day 62 | 11,776.7 | 188,427 | 22.27m |
-| High — 24 h/day | Day 10 | Day 18 | Day 43 | 11,776.7 | 282,640 | 39.00m |
+| Low — 8 h/day | Day 27 | Day 53 | Day 123 | 11,776.7 | 94,213 | 5.51m |
+| Medium — 16 h/day | Day 15 | Day 28 | Day 63 | 11,776.7 | 188,427 | 22.27m |
+| High — 24 h/day | Day 11 | Day 19 | Day 44 | 11,776.7 | 282,640 | 39.00m |
 
 End-state calculation:
 - Aether L5 income = 458 × 1.08^5 = 672.9523 Coins/hour per miner.
@@ -103,6 +103,8 @@ If a player fills ten Pixel slots, upgrades all to L5, reaches base L5, and does
 - 8 h/day: 184k Coins
 - 16 h/day: 449k Coins
 - 24 h/day: 714k Coins
+
+**Calculation correction:** the milestones above were re-run with a daily, ordered purchase loop. The first draft understated milestone times by 1–3 days. The final balances and end-state hourly rate remain effectively unchanged (rounding only).
 
 ### Inflation warning
 The high-progression scenario generates multi-million Coin balances by day 180 because, after the farm is fully developed, there are not enough recurring sinks in the modeled economy. At medium activity the modeled balance is about 22.27m Coins; at high activity about 39.00m.
@@ -167,3 +169,88 @@ A global rate change must not reprice a partially completed 4-hour cycle.
 - Production was inspected read-only.
 - This document is a draft analysis artifact on a separate branch.
 - No production Worker deployment, D1 mutation, or player-data change has been performed.
+
+
+## 8. Coin-sink design — proposal only
+
+The sink system must not tax users for simply owning miners, must not reduce already-earned balances, and must not provide income multipliers that accelerate Coin inflation. All purchases below are optional and must not be prerequisites for collecting mining rewards.
+
+### 8.1 Dynamic pricing unit
+
+Define `D = current effective farm income per day`, calculated from the player's current miner levels, base multiplier, and selected activity baseline. For a stable comparison use 16 active hours/day; the UI may also show the 8h and 24h equivalents.
+
+Costs should be calculated at purchase time, rounded up to whole Coins, and stored as immutable transaction amounts. Never recalculate historical purchases after a balance or farm change.
+
+### 8.2 One-time technology research
+
+Four non-income branches, five levels each. Candidate level costs as a share of D:
+
+| Level | Cost |
+|---|---:|
+| 1 | 0.10 × D |
+| 2 | 0.15 × D |
+| 3 | 0.25 × D |
+| 4 | 0.40 × D |
+| 5 | 0.60 × D |
+
+Total per branch = 1.50 × D. Four branches = 6 × D over the full tree.
+
+Branches and rewards should be utility/identity only, not direct mining-income bonuses:
+- Energy Systems: visual base themes, expanded analytics, energy-flow statistics.
+- Production Systems: extra farm layouts, historical performance charts, miner comparison tools.
+- Automation Systems: additional automation presets and notification preferences; must not bypass the existing one-time Auto-claim Stars purchase.
+- Infrastructure: profile frames, base appearance, equipment display slots, and extra non-economic customization.
+
+These are candidate costs and reward definitions; exact feature scope must be validated before implementation.
+
+### 8.3 Infrastructure projects
+
+Five optional permanent projects, each with a one-time cost of 0.25 / 0.40 / 0.60 / 0.85 / 1.10 × D. Total = 3.20 × D.
+
+Rewards are presentation, convenience, or information only:
+- expanded visual base;
+- additional profile and farm presentation options;
+- deeper mining history and export;
+- additional saved dashboard layouts;
+- custom notification and report presets.
+
+No project should increase Coins/hour, shorten the 4-hour cycle, or expand the 10-miner limit without a separate balance review.
+
+### 8.4 Seasonal and cosmetic sinks
+
+- Seasonal cosmetic collections: optional items priced from 0.05 × D to 0.50 × D depending on rarity.
+- Premium visual base skins and miner effects: 0.25 × D to 1.50 × D.
+- Profile titles, frames, badges, and farm themes: 0.05 × D to 0.75 × D.
+- Cosmetic purchases must not affect income, power, claim frequency, task eligibility, referral qualification, or Snapshot weighting.
+- Avoid loot boxes with random paid outcomes. Use transparent direct purchases and publish item contents/prices.
+
+### 8.5 Endgame inflation control
+
+Even the proposed 9.2 × D one-time research/infrastructure spend (6 × D technology + 3.2 × D infrastructure) will not by itself absorb a mature farm's long-term issuance. It is a finite sink, and cosmetic demand is voluntary. Do not claim that this solves inflation.
+
+Before release, compare three policy options in simulation:
+1. **No income soft cap:** preserve all calculated income and accept that wealthy users may accumulate large balances; provide aspirational optional sinks.
+2. **Progression soft cap:** preserve displayed nominal income but introduce diminishing marginal rewards above a disclosed threshold. This materially changes the mining promise and requires explicit product approval.
+3. **Expand non-income endgame goals:** add recurring seasons, collectible visual sets, profile prestige, and public farm showcases with transparent fixed prices. This adds sinks but cannot guarantee that every user spends.
+
+Initial recommendation for testing: option 1 plus option 3, with no mandatory upkeep, no balance confiscation, and no income reduction. Revisit only if observed issuance and spend data show persistent inflation after launch.
+
+### 8.6 Mature-farm example
+
+At the candidate mature-farm rate of 11,776.6645 Coins/hour and the medium 16h/day reference, D ≈ 188,427 Coins/day:
+- Full technology tree: approximately 1,130,562 Coins.
+- Five infrastructure projects: approximately 603,000 Coins.
+- Combined one-time spend: approximately 1,733,562 Coins.
+- This is about 9.2 days of medium-activity output, not enough to absorb the 180-day modeled surplus by itself.
+
+### 8.7 Required telemetry before balancing further
+
+Track daily, without storing unnecessary personal data:
+- Coins issued by mining, tasks, sponsors, referrals, and season rewards;
+- Coins spent by miner purchases, upgrades, base upgrades, and each sink category;
+- median and 90th percentile balance by account age and farm tier;
+- active mining hours and Auto-claim share;
+- share of users purchasing optional sinks;
+- progression time between miner classes and base levels.
+
+Use aggregate cohorts to recalibrate sink costs. Do not change a user's existing balance or retroactively rewrite transactions.

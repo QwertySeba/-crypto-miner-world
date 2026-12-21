@@ -43,14 +43,6 @@ class ConcurrencyGuardTests(unittest.TestCase):
         """);
         con.commit()
         con.close()
-    
-          INSERT INTO players(telegram_id,coins,xp) VALUES('u1',1000,0);
-          INSERT INTO miners(id,price,max_per_player) VALUES('m1',100,10);
-          INSERT INTO inventory(telegram_id,miner_id,quantity) VALUES('u1','m1',0);
-          INSERT INTO sponsor_tasks(task_id,status,max_claims,reward_coins,reward_xp) VALUES('t1','active',1,10,1);
-        """)
-        con.commit()
-        con.close()
 
     def tearDown(self):
         pathlib.Path(self.db_path).unlink(missing_ok=True)
@@ -124,12 +116,12 @@ class ConcurrencyGuardTests(unittest.TestCase):
                   (status='pending' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))""",
                   (now + 90, now))
                 con.commit()
-                results.append(cur.rowcount)
+                return cur.rowcount
             finally:
                 con.close()
         def run():
             barrier.wait()
-            claim(1000)
+            results.append(claim(1000))
         threads = [threading.Thread(target=run) for _ in range(2)]
         for thread in threads: thread.start()
         for thread in threads: thread.join()
@@ -144,7 +136,7 @@ class ConcurrencyGuardTests(unittest.TestCase):
         con.execute("UPDATE star_payments SET refund_locked_until=1099 WHERE payload='miner:m1:u1:nonce'")
         con.commit()
         con.close()
-        self.assertEqual(claim(1100) or 0, 1)
+        self.assertEqual(claim(1100), 1)
 
     def test_worker_requires_purchase_idempotency_key(self):
         self.assertIn('body.idempotency_key', WORKER)

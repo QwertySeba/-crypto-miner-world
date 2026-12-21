@@ -82,3 +82,13 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 .inventory-actions .upgrade-btn{flex:1;min-width:120px}
 .inventory-actions .task-claim{flex:0 0 auto}
 @media(min-width:500px){.room{height:280px}.slot{height:64px}}
+
+/* Compact 10-bay mining rack */
+.slots{grid-template-columns:repeat(5,48px);justify-content:center;gap:5px}
+.slot{width:48px;height:42px;padding:0;font-size:16px;border-radius:4px}
+.room{height:224px}
+.rack{width:90%;padding:8px 7px 0;border-width:3px}
+.rack-top{margin-bottom:6px;font-size:7px}
+.rack-base{margin:8px -7px 0;height:9px}
+@media(min-width:500px){.room{height:240px}.slot{width:52px;height:46px}}
+@media(max-width:360px){.slots{grid-template-columns:repeat(5,43px);gap:4px}.slot{width:43px;height:39px}}

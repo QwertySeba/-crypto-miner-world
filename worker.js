@@ -155,11 +155,14 @@ async function recordXpEvents(env,id,amount){
  if(season?.season_id)await env.DB.prepare("INSERT INTO season_xp_events(season_id,telegram_id,amount,created_at) VALUES(?,?,?,unixepoch())").bind(season.season_id,String(id),xp).run();
 }
 async function awardDailyXp(env,id){
- const day=new Date().toISOString().slice(0,10),r=await env.DB.batch([
+ const day=new Date().toISOString().slice(0,10),eventKey="daily-xp:"+day;
+ const statements=[
   env.DB.prepare("INSERT OR IGNORE INTO daily_xp_awards(telegram_id,award_date,amount) VALUES(?,?,5)").bind(id,day),
   env.DB.prepare("UPDATE players SET xp=xp+5 WHERE telegram_id=? AND changes()>0").bind(id)
- ]);
- if(r[0]?.meta?.changes&&r[1]?.meta?.changes)await recordXpEvents(env,id,5);
+ ];
+ if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount) SELECT ?,?,'daily_xp',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),5 WHERE changes()>0").bind(String(id),eventKey));
+ const r=await env.DB.batch(statements);
+ if(r[0]?.meta?.changes&&r[1]?.meta?.changes&&String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1")await recordXpEvents(env,id,5);
 }
 async function syncAchievements(env,id){
  const inv=await env.DB.prepare("SELECT COALESCE((SELECT SUM(quantity) FROM inventory WHERE telegram_id=?),0) quantity,COALESCE((SELECT SUM(m.power+mi.upgrade_level*5) FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id WHERE mi.telegram_id=?),0) power,COALESCE((SELECT SUM(upgrade_level) FROM miner_instances WHERE telegram_id=?),0) upgrades,(SELECT base_level FROM players WHERE telegram_id=?) base_level").bind(id,id,id,id).first();
@@ -185,14 +188,16 @@ async function syncAchievements(env,id){
  ];
  for(const a of defs){
   if(!a.ok)continue;
-  const granted=await env.DB.batch([
+  const eventKey="achievement:"+a.id,statements=[
    env.DB.prepare("INSERT OR IGNORE INTO player_achievements(telegram_id,achievement_id,reward_xp,reward_coins) VALUES(?,?,?,?)").bind(id,a.id,a.xp,a.coins),
    env.DB.prepare("UPDATE players SET xp=xp+?,coins=coins+? WHERE telegram_id=? AND changes()>0").bind(a.xp,a.coins,id),
    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'achievement_reward','coins',?,? WHERE changes()>0").bind(id,a.coins,a.id)
-  ]);
-  if(granted[0]?.meta?.changes&&granted[1]?.meta?.changes&&granted[2]?.meta?.changes){
+  ];
+  if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json) SELECT ?,?,'achievement',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),?,'achievement_unlocked',1,json_object('achievement_id',?,'reward_xp',?,'reward_coins',?) WHERE changes()>0").bind(String(id),eventKey,a.xp,a.id,a.xp,a.coins));
+  const granted=await env.DB.batch(statements);
+  if(granted[0]?.meta?.changes&&granted[1]?.meta?.changes&&granted[2]?.meta?.changes&&String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
    await recordXpEvents(env,id,a.xp);
-   await recordSnapshotProgress(env,id,"achievement:"+a.id,"achievement_unlocked",1,{achievement_id:a.id,reward_xp:a.xp,reward_coins:a.coins});
+   await recordSnapshotProgress(env,id,eventKey,"achievement_unlocked",1,{achievement_id:a.id,reward_xp:a.xp,reward_coins:a.coins});
   }
  }
  return defs;

@@ -84,11 +84,9 @@ export default{async fetch(req,env){
     if(task==="pixel_tap"){reward=25;const q=await env.DB.prepare("SELECT COUNT(*) count FROM game_sessions WHERE telegram_id=? AND game_date=? AND completed_at IS NOT NULL AND score>=15").bind(id,day).first();available=(q.count||0)>0}
     if(!reward)return json({error:"Неизвестное задание"},400);
     if(!available)return json({error:"Сначала выполни условие задания"},409);
-    const res=await env.DB.batch([
-     env.DB.prepare("INSERT OR IGNORE INTO daily_claims(telegram_id,claim_date,task_id,reward) VALUES(?,?,?,?)").bind(id,day,task,reward),
-     env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=? AND EXISTS(SELECT 1 FROM daily_claims WHERE telegram_id=? AND claim_date=? AND task_id=?) AND (SELECT COUNT(*) FROM daily_claims WHERE telegram_id=? AND claim_date=? AND task_id=?)=1").bind(reward,id,id,day,task,id,day,task)
-    ]);
-    if(!res[0]?.meta?.changes)return json({error:"Награда за сегодня уже получена"},409);
+    const inserted=await env.DB.prepare("INSERT OR IGNORE INTO daily_claims(telegram_id,claim_date,task_id,reward) VALUES(?,?,?,?)").bind(id,day,task,reward).run();
+    if(!inserted.meta?.changes)return json({error:"Награда за сегодня уже получена"},409);
+    await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,id).run();
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'task_reward','coins',?,?)").bind(id,reward,task).run();
     return json({success:true,reward,task_id:task,profile:await player(env,u)});
    }
@@ -113,7 +111,7 @@ export default{async fetch(req,env){
     const upd=await env.DB.prepare("UPDATE game_sessions SET completed_at=?,score=?,reward=? WHERE id=? AND telegram_id=? AND completed_at IS NULL").bind(now,taps,reward,session,id).run();
     if(!upd.meta?.changes)return json({error:"Раунд уже был засчитан"},409);
     if(reward>0){await env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(reward,id).run();await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'game_reward','coins',?,?)").bind(id,reward,"pixel_tap").run()}
-    return json({success:true,score:taps,reward,playsToday:(count=>count)(0),profile:await player(env,u)});
+    return json({success:true,score:taps,reward,profile:await player(env,u)});
    }
    return json({error:"Маршрут не найден"},404);
   }catch(e){return json({error:"Внутренняя ошибка сервера",detail:String(e?.message||e)},500)}

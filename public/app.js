@@ -99,16 +99,28 @@ $("baseUpgradeCard")?.addEventListener("click",async ev=>{
  finally{state.busy=false;render()}
 });
 async function api(path,body){
- const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:body?JSON.stringify(body):undefined,cache:"no-store"});
- const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),15000);
+ let r,raw;
+ try{
+  r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg?.initData||""},body:body?JSON.stringify(body):undefined,cache:"no-store",signal:controller.signal});
+  raw=await r.text();
+ }catch(e){
+  if(e?.name==="AbortError")throw Error("Тайм-аут: сервер не ответил за 15 секунд. Проверьте подключение и повторите.");
+  throw Error("Сетевая ошибка: "+(e?.message||"не удалось связаться с сервером"));
+ }finally{clearTimeout(timeout)}
+ let d;
+ try{d=JSON.parse(raw)}catch{
   const ray=r.headers.get("cf-ray")||"no-ray",server=r.headers.get("server")||"unknown";
-  const plain=raw.replace(/<script[\\s\\S]*?<\\/script>/gi," ").replace(/<style[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/\\s+/g," ").trim();
-  const title=(raw.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)||[])[1]||"";
-  const code=(plain.match(/(?:Error\\s*code|код ошибки)\\s*[:：]?\\s*(1[0-9]{3}|[0-9]{3,4})/i)||[])[1]||"not-found";
-  const hint=(plain.match(/(The server returned an internal error|Worker threw exception|Worker exceeded resource limits|Worker failed|too many requests|temporarily unavailable|Internal server error)[^.]{0,180}/i)||[])[0]||plain.slice(0,420);
-  throw Error("HTTP "+r.status+" · CF code "+code+" · Ray "+ray+" · "+server+" · "+(title.replace(/<[^>]*>/g," ").trim()||hint).slice(0,260)+" · "+hint.slice(0,320))
+  const doc=new DOMParser().parseFromString(raw,"text/html");
+  const title=doc.querySelector("title")?.textContent||"";
+  const plain=(doc.body?.textContent||raw).replace(/\s+/g," ").trim();
+  const match=plain.match(/(?:Error code|код ошибки)\s*[:：]?\s*(\d{3,4})/i);
+  const code=match?.[1]||"not-found";
+  throw Error("HTTP "+r.status+" · CF code "+code+" · Ray "+ray+" · "+server+" · "+(title||plain.slice(0,420)));
  }
- if(!r.ok)throw Error("HTTP "+r.status+" · "+(d.error||d.detail||"Ошибка сервера")+" · "+(r.headers.get("cf-ray")||"no-ray"));return d
+ if(!r.ok)throw Error("HTTP "+r.status+" · "+(d.error||d.detail||"Ошибка сервера")+" · "+(r.headers.get("cf-ray")||"no-ray"));
+ return d;
 }
 async function refreshTasks(){try{const d=await api("/api/tasks");state.tasks=d.tasks||[];renderTasks()}catch(e){$("taskList").innerHTML='<div class="shop-empty">Не удалось загрузить задания.</div>'}}
 function renderTasks(){const icons={daily_login:"🎁",mining_setup:"⚡",pixel_tap:"🎮"};$("taskList").innerHTML=(state.tasks||[]).map(t=>'<article class="task-card"><div class="task-icon">'+(icons[t.id]||"◆")+'</div><div class="task-copy"><b>'+t.title+'</b><p>'+t.description+'</p><span class="task-reward">+'+t.reward+' 🪙</span></div>'+(t.done?'<span class="task-done">✓ ГОТОВО</span>':'<button class="task-claim" data-claim-task="'+t.id+'" '+(!t.available?"disabled":"")+'>'+(t.available?"ЗАБРАТЬ":"НЕ ВЫПОЛНЕНО")+'</button>')+'</article>').join("")||'<div class="shop-empty">Заданий пока нет.</div>'}

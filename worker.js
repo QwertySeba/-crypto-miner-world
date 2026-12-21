@@ -9,6 +9,64 @@ async function settle(env,id){
  const sql="UPDATE players SET coins=coins+CAST((MIN(86400,MAX(0,unixepoch()-mining_updated_at))*COALESCE((SELECT SUM(i.quantity*(m.power+i.upgrade_level*5))*0.015/3600 FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=players.telegram_id),0)+mining_remainder) AS INTEGER), mining_remainder=(MIN(86400,MAX(0,unixepoch()-mining_updated_at))*COALESCE((SELECT SUM(i.quantity*(m.power+i.upgrade_level*5))*0.015/3600 FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=players.telegram_id),0)+mining_remainder)-CAST((MIN(86400,MAX(0,unixepoch()-mining_updated_at))*COALESCE((SELECT SUM(i.quantity*(m.power+i.upgrade_level*5))*0.015/3600 FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=players.telegram_id),0)+mining_remainder) AS INTEGER), mining_updated_at=unixepoch() WHERE telegram_id=? AND mining_updated_at>0";
  await env.DB.prepare(sql).bind(id).run();
 }
+async function miningRate(env,id){
+ const r=await env.DB.prepare("SELECT COALESCE(SUM(i.quantity*(m.power+i.upgrade_level*5))*0.015/3600,0) rate FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=?").bind(id).first();
+ return Number(r?.rate||0);
+}
+async function processMiningCycle(env,id){
+ const p=await env.DB.prepare("SELECT mining_cycle_ends_at,mining_remainder,mining_claimable_coins,mining_claim_ready,auto_claim FROM players WHERE telegram_id=?").bind(id).first();
+ const now=Math.floor(Date.now()/1000);
+ if(!p||Number(p.mining_cycle_ends_at||0)>now)return;
+ const rate=await miningRate(env,id);
+ if(Number(p.auto_claim)===1){
+  const total=Number(p.mining_claim_ready)===1?Number(p.mining_claimable_coins||0):14400*rate+Number(p.mining_remainder||0);
+  const reward=Number(p.mining_claim_ready)===1?total:Math.floor(total);
+  const remainder=Number(p.mining_claim_ready)===1?Number(p.mining_remainder||0):total-reward;
+  const upd=await env.DB.prepare("UPDATE players SET coins=coins+?,mining_remainder=?,mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_claimable_coins=0,mining_claim_ready=0 WHERE telegram_id=? AND auto_claim=1 AND mining_cycle_ends_at<=?").bind(reward,remainder,now,now+14400,id,now).run();
+  if(upd.meta?.changes&&reward>0)await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_auto_claim','coins',?,'4h_cycle')").bind(id,reward).run();
+  return;
+ }
+ if(Number(p.mining_claim_ready)!==1){
+  const total=14400*rate+Number(p.mining_remainder||0),reward=Math.floor(total),remainder=total-reward;
+  await env.DB.prepare("UPDATE players SET mining_claimable_coins=?,mining_remainder=?,mining_claim_ready=1 WHERE telegram_id=? AND mining_cycle_ends_at<=? AND mining_claim_ready=0").bind(reward,remainder,id,now).run();
+ }
+}
+async function processAllMiningCycles(env){
+ const now=Math.floor(Date.now()/1000);
+ const rows=await env.DB.prepare("SELECT telegram_id FROM players WHERE mining_cycle_ends_at>0 AND mining_cycle_ends_at<=?").bind(now).all();
+ for(const row of rows.results||[])await processMiningCycle(env,row.telegram_id);
+}
+async function telegramApi(env,method,payload){
+ const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+ const d=await r.json();if(!d.ok)throw Error(d.description||("Telegram "+method+" failed"));return d.result;
+}
+async function telegramWebhookSecret(env){
+ return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.BOT_TOKEN))));
+}
+async function handleTelegramUpdate(req,env){
+ const secret=await telegramWebhookSecret(env);
+ if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
+ const update=await req.json();
+ if(update.pre_checkout_query){
+  const q=update.pre_checkout_query,payload=String(q.invoice_payload||"");
+  const payment=await env.DB.prepare("SELECT telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
+  const valid=payment&&payment.status==="pending"&&payment.currency==="XTR"&&Number(payment.amount)===250&&String(payment.telegram_id)===String(q.from.id)&&Number(q.total_amount)===250&&q.currency==="XTR";
+  await telegramApi(env,"answerPreCheckoutQuery",{pre_checkout_query_id:q.id,ok:!!valid,error_message:valid?undefined:"Платёж не прошёл проверку. Создайте новый счёт."});
+  return json({ok:true});
+ }
+ const msg=update.message,sp=msg?.successful_payment;
+ if(sp){
+  const payload=String(sp.invoice_payload||""),id=String(msg.from?.id||""),charge=String(sp.telegram_payment_charge_id||"");
+  if(sp.currency!=="XTR"||Number(sp.total_amount)!==250||!id||!charge)return json({ok:true});
+  const p=await env.DB.prepare("SELECT telegram_id,status FROM star_payments WHERE payload=?").bind(payload).first();
+  if(p&&String(p.telegram_id)===id&&p.status==="pending"){
+   const changed=await env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
+   if(changed.meta?.changes)await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
+  }
+ }
+ return json({ok:true});
+}
+
 function progression(xp){
  const value=Math.max(0,Number(xp)||0),level=Math.min(100,Math.floor(Math.sqrt(value/100))+1),base=100*(level-1)*(level-1),next=level>=100?base:100*level*level;
  const rank=level>=80?"Легенда":level>=50?"Мастер":level>=30?"Эксперт":level>=15?"Инженер":level>=5?"Майнер":"Новичок";
@@ -38,11 +96,11 @@ async function player(env,u){
  await env.DB.prepare("INSERT OR IGNORE INTO players(telegram_id,username,display_name,coins) VALUES(?,?,?,500)").bind(id,u.username||null,(u.first_name||"Player").slice(0,80)).run();
  await ensureReferralProfile(env,id,u.start_param);
  await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,'pixel-miner-1',0)").bind(id).run();
- await env.DB.prepare("UPDATE players SET mining_updated_at=unixepoch() WHERE telegram_id=? AND mining_updated_at=0").bind(id).run();
- await settle(env,id);
+ await env.DB.prepare("UPDATE players SET mining_updated_at=unixepoch(),mining_cycle_started_at=CASE WHEN mining_cycle_started_at=0 THEN unixepoch() ELSE mining_cycle_started_at END,mining_cycle_ends_at=CASE WHEN mining_cycle_ends_at=0 THEN unixepoch()+14400 ELSE mining_cycle_ends_at END WHERE telegram_id=?").bind(id).run();
+ await processMiningCycle(env,id);
  await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=?").bind(u.username||null,(u.first_name||"Player").slice(0,80),id).run();
  await awardDailyXp(env,id);const achievementDefs=await syncAchievements(env,id);
- const p=await env.DB.prepare("SELECT coins,gems,xp,mining_updated_at,mining_remainder,created_at FROM players WHERE telegram_id=?").bind(id).first();
+ const p=await env.DB.prepare("SELECT coins,gems,xp,mining_updated_at,mining_remainder,created_at,language,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
  const inv=await env.DB.prepare("SELECT COALESCE(SUM(i.quantity),0) quantity,COALESCE(SUM(i.quantity*(m.power+i.upgrade_level*5)),0) power,COALESCE(MAX(i.upgrade_level),0) upgrade_level FROM inventory i JOIN miners m ON m.id=i.miner_id WHERE i.telegram_id=?").bind(id).first();
  const catalog=await env.DB.prepare("SELECT m.id,m.name,m.rarity,m.power,m.price,m.max_per_player,COALESCE(i.quantity,0) quantity,COALESCE(i.upgrade_level,0) upgrade_level FROM miners m LEFT JOIN inventory i ON i.miner_id=m.id AND i.telegram_id=? ORDER BY CASE m.rarity WHEN 'common' THEN 1 WHEN 'rare' THEN 2 WHEN 'epic' THEN 3 ELSE 4 END").bind(id).all();
  const descriptions={"pixel-miner-1":"СТАРТОВАЯ СЕРИЯ","pixel-miner-rare":"НЕОНОВАЯ СЕРИЯ","pixel-miner-epic":"КВАНТОВАЯ СЕРИЯ","pixel-miner-legendary":"СЕРИЯ NOVA"};
@@ -50,7 +108,7 @@ async function player(env,u){
  const miners=(catalog.results||[]).map(m=>({...m,description:descriptions[m.id]||"МАЙНЕР",details:details[m.id]||"Оборудование майнинг-фермы."}));
  const level=inv.upgrade_level||0,achRows=await env.DB.prepare("SELECT achievement_id,unlocked_at FROM player_achievements WHERE telegram_id=?").bind(id).all(),unlocked=new Map((achRows.results||[]).map(x=>[x.achievement_id,x.unlocked_at]));
  const achievements=achievementDefs.map(a=>({id:a.id,title:a.title,description:a.description,rewardXp:a.xp,rewardCoins:a.coins,unlocked:unlocked.has(a.id),unlockedAt:unlocked.get(a.id)||null}));
- return{progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:(inv.power||0)*0.015,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),upgradeLevel:level,nextUpgradeCost:level>=5?0:250*(level+1),miners};
+ return{progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:(inv.power||0)*0.015,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:250*(level+1),miners};
 }
 async function settleWeeklyRewards(env){
  const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
@@ -93,6 +151,7 @@ async function settleSeason(env){
 
 export default{async fetch(req,env){
  const url=new URL(req.url);
+ if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
  if(url.pathname.startsWith("/api/")){
   if(!env.DB||!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
   const u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN);
@@ -126,6 +185,34 @@ export default{async fetch(req,env){
     return json({season:{id:season.season_id,title:season.title,startsAt:season.starts_at,endsAt:season.ends_at,status:season.status},players:(rows.results||[]).filter(x=>x.rank<=100).map(x=>({rank:x.rank,name:x.name,score:x.score})),myRank:mine?.rank||null,myScore:mine?.score||0,rewards:rewards.results||[]});
    }
    if(url.pathname==="/api/me"&&req.method==="GET")return json(await player(env,u));
+   if(url.pathname==="/api/settings/language"&&req.method==="POST"){
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const language=body.language==="en"?"en":"ru";await player(env,u);
+    await env.DB.prepare("UPDATE players SET language=? WHERE telegram_id=?").bind(language,String(u.id)).run();
+    return json({success:true,language});
+   }
+   if(url.pathname==="/api/mining/claim"&&req.method==="POST"){
+    const id=String(u.id);await player(env,u);await processMiningCycle(env,id);
+    const p=await env.DB.prepare("SELECT mining_claim_ready,mining_claimable_coins FROM players WHERE telegram_id=?").bind(id).first();
+    if(!p||Number(p.mining_claim_ready)!==1)return json({error:"Четырёхчасовой цикл ещё не завершён."},409);
+    const reward=Number(p.mining_claimable_coins||0),now=Math.floor(Date.now()/1000);
+    const upd=await env.DB.prepare("UPDATE players SET coins=coins+?,mining_claimable_coins=0,mining_claim_ready=0,mining_cycle_started_at=?,mining_cycle_ends_at=? WHERE telegram_id=? AND mining_claim_ready=1").bind(reward,now,now+14400,id).run();
+    if(!upd.meta?.changes)return json({error:"Награда уже была забрана."},409);
+    if(reward>0)await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'mining_claim','coins',?,'4h_cycle')").bind(id,reward).run();
+    return json(await player(env,u));
+   }
+   if(url.pathname==="/api/auto-claim/invoice"&&req.method==="POST"){
+    const id=String(u.id);await player(env,u);
+    const p=await env.DB.prepare("SELECT auto_claim FROM players WHERE telegram_id=?").bind(id).first();
+    if(p?.auto_claim)return json({success:true,alreadyEnabled:true});
+    const payload="autoclaim:"+id+":"+crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,250,'XTR','pending')").bind(id,payload).run();
+    const webhookSecret=await telegramWebhookSecret(env);
+    await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
+    const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}],provider_token:""});
+    return json({success:true,invoiceUrl});
+   }
+
    if(url.pathname==="/api/buy"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
     const minerId=String(body.miner_id||"");
@@ -139,6 +226,7 @@ export default{async fetch(req,env){
     ]);
     if(!res[0]?.meta?.changes||!res[1]?.meta?.changes)return json({error:"Недостаточно Coins, нет свободного слота или достигнут лимит майнера"},409);
     await env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'purchase','coins',?,?)").bind(id,-miner.price,minerId).run();
+    if(minerId==="pixel-miner-epic"||minerId==="pixel-miner-legendary")await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
     await env.DB.prepare("UPDATE players SET xp=xp+30 WHERE telegram_id=?").bind(id).run();
     return json(await player(env,u));
    }
@@ -350,4 +438,4 @@ export default{async fetch(req,env){
  if(url.pathname==="/styles.css")return new Response(CSS,{headers:{"Content-Type":"text/css; charset=utf-8","Cache-Control":"no-store"}});
  if(url.pathname==="/app.js")return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  return new Response("Not found",{status:404});
-},async scheduled(event,env,ctx){if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+},async scheduled(event,env,ctx){if(event.cron==="* * * * *")await processAllMiningCycles(env);if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};

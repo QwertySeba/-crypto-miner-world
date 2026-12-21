@@ -189,34 +189,31 @@ async function settleWeeklyRewards(env){
  }
 }
 async function recordReferralContribution(env,beneficiaryId,eventKey,eventType,metricValue=1,occurredAt=Math.floor(Date.now()/1000)){
- const beneficiary=String(beneficiaryId),key=String(eventKey);
+ const beneficiary=String(beneficiaryId),key=String(eventKey),type=String(eventType),at=Number(occurredAt)||Math.floor(Date.now()/1000);
  if(!beneficiary||!key)return;
  await env.DB.batch([
-  env.DB.prepare("INSERT OR IGNORE INTO referral_contribution_events(source_event_key,beneficiary_id,contributor_id,referral_level,event_type,metric_value,occurred_at,status) SELECT ?,rp.telegram_id,rp.referred_by,1,?,?,?,'confirmed' FROM referral_profiles rp WHERE rp.telegram_id=? AND rp.referred_by IS NOT NULL AND rp.referred_by<>rp.telegram_id").bind(key,eventType,Number(metricValue)||1,occurredAt,beneficiary),
-  env.DB.prepare("INSERT OR IGNORE INTO referral_contribution_events(source_event_key,beneficiary_id,contributor_id,referral_level,event_type,metric_value,occurred_at,status) SELECT ?,rp.telegram_id,parent.referred_by,2,?,?,?,'confirmed' FROM referral_profiles rp JOIN referral_profiles parent ON parent.telegram_id=rp.referred_by WHERE rp.telegram_id=? AND parent.referred_by IS NOT NULL AND parent.referred_by<>rp.telegram_id AND parent.referred_by<>rp.referred_by").bind(key,eventType,Number(metricValue)||1,occurredAt,beneficiary)
+  env.DB.prepare("INSERT OR IGNORE INTO referral_contribution_events(source_event_key,beneficiary_id,contributor_id,referral_level,event_type,metric_value,occurred_at,status) SELECT ?,rp.telegram_id,rp.referred_by,1,?,?,?,'confirmed' FROM referral_profiles rp WHERE rp.telegram_id=? AND rp.referred_by IS NOT NULL AND rp.referred_by<>rp.telegram_id").bind(key,type,Number(metricValue)||1,at,beneficiary),
+  env.DB.prepare("INSERT OR IGNORE INTO referral_contribution_events(source_event_key,beneficiary_id,contributor_id,referral_level,event_type,metric_value,occurred_at,status) SELECT ?,rp.telegram_id,parent.referred_by,2,?,?,?,'confirmed' FROM referral_profiles rp JOIN referral_profiles parent ON parent.telegram_id=rp.referred_by WHERE rp.telegram_id=? AND parent.referred_by IS NOT NULL AND parent.referred_by<>rp.telegram_id AND parent.referred_by<>rp.referred_by").bind(key,type,Number(metricValue)||1,at,beneficiary)
  ]);
+ if(type==="miner_purchase"){
+  await env.DB.prepare("UPDATE referral_profiles SET first_miner_at=? WHERE telegram_id=? AND referred_by IS NOT NULL AND first_miner_at IS NULL AND created_at<=? AND (SELECT COUNT(*) FROM miner_instances WHERE telegram_id=?)=1").bind(at,beneficiary,at,beneficiary).run();
+ }else{
+  await env.DB.prepare("UPDATE referral_profiles SET first_valid_action_at=? WHERE telegram_id=? AND referred_by IS NOT NULL AND first_miner_at IS NOT NULL AND first_valid_action_at IS NULL AND created_at<=first_miner_at AND ?>first_miner_at").bind(at,beneficiary,at).run();
+ }
  await awardQualifiedReferralTokens(env,beneficiary);
 }
 async function awardQualifiedReferralTokens(env,invitedId){
- const referral=await env.DB.prepare("SELECT referred_by inviter_id FROM referral_profiles WHERE telegram_id=? AND referred_by IS NOT NULL").bind(String(invitedId)).first();
- if(!referral?.inviter_id)return;
- const miner=await env.DB.prepare("SELECT 1 AS ok FROM miner_instances WHERE telegram_id=? LIMIT 1").bind(String(invitedId)).first();
- if(!miner)return;
- const action=await env.DB.prepare("SELECT 1 AS ok FROM referral_contribution_events WHERE beneficiary_id=? AND contributor_id=? AND referral_level=1 AND status='confirmed' AND event_type<>'miner_purchase' LIMIT 1").bind(String(invitedId),String(referral.inviter_id)).first();
+ const referral=await env.DB.prepare("SELECT referred_by inviter_id,first_miner_at,first_valid_action_at,created_at FROM referral_profiles WHERE telegram_id=? AND referred_by IS NOT NULL").bind(String(invitedId)).first();
+ if(!referral?.inviter_id||!referral.first_miner_at||!referral.first_valid_action_at||Number(referral.first_valid_action_at)<=Number(referral.first_miner_at)||Number(referral.created_at)>Number(referral.first_miner_at))return;
+ const action=await env.DB.prepare("SELECT 1 AS ok FROM referral_contribution_events WHERE beneficiary_id=? AND contributor_id=? AND referral_level=1 AND status='confirmed' AND event_type<>'miner_purchase' AND occurred_at>=? LIMIT 1").bind(String(invitedId),String(referral.inviter_id),Number(referral.first_miner_at)).first();
  if(!action)return;
- const qualifiedAt=Math.floor(Date.now()/1000),source="qualified-referral:"+String(invitedId);
+ const qualifiedAt=Number(referral.first_valid_action_at),source="qualified-referral:"+String(invitedId);
  await env.DB.batch([
   env.DB.prepare("INSERT OR IGNORE INTO future_token_referral_rewards(invited_user_id,beneficiary_id,reward_role,amount,status,qualified_at,source_event_key) VALUES(?,?,'inviter',500,'confirmed',?,?)").bind(String(invitedId),String(referral.inviter_id),qualifiedAt,source),
   env.DB.prepare("INSERT OR IGNORE INTO future_token_referral_rewards(invited_user_id,beneficiary_id,reward_role,amount,status,qualified_at,source_event_key) VALUES(?,?,'invitee',500,'confirmed',?,?)").bind(String(invitedId),String(invitedId),qualifiedAt,source)
  ]);
  await recordSnapshotProgress(env,String(referral.inviter_id),"qualified-referral:"+String(invitedId)+":inviter","qualified_referral_inviter",500,{invited_user_id:String(invitedId)});
  await recordSnapshotProgress(env,String(invitedId),"qualified-referral:"+String(invitedId)+":invitee","qualified_referral_invitee",500,{inviter_id:String(referral.inviter_id)});
-}
-async function ensureReferralProfile(env,id,startParam){
- let profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by FROM referral_profiles WHERE telegram_id=?").bind(id).first();let created=false;
- if(!profile){for(let attempt=0;attempt<3&&!profile;attempt++){const code=crypto.randomUUID().replace(/-/g,"").slice(0,10).toUpperCase();const ins=await env.DB.prepare("INSERT OR IGNORE INTO referral_profiles(telegram_id,referral_code,referred_by,created_at) VALUES(?,?,NULL,?)").bind(id,code,Math.floor(Date.now()/1000)).run();if(ins.meta?.changes)created=true;profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by FROM referral_profiles WHERE telegram_id=?").bind(id).first();}}
- if(created&&startParam&&String(startParam).startsWith("r_")){const code=String(startParam).slice(2).toUpperCase(),ref=await env.DB.prepare("SELECT telegram_id FROM referral_profiles WHERE referral_code=?").bind(code).first();if(ref&&String(ref.telegram_id)!==id){await env.DB.prepare("UPDATE referral_profiles SET referred_by=? WHERE telegram_id=? AND referred_by IS NULL").bind(ref.telegram_id,id).run();profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by FROM referral_profiles WHERE telegram_id=?").bind(id).first();}}
- return profile;
 }
 async function settleMonthlyReferralRewards(env){
  const period=await env.DB.prepare("SELECT strftime('%Y-%m',date('now','start of month','-1 day')) month_key,unixepoch(date('now','start of month','-1 month')) start_ts,unixepoch(date('now','start of month')) end_ts").first();if(!period?.month_key||!period.start_ts||!period.end_ts)return;
@@ -274,7 +271,8 @@ export default{async fetch(req,env){
     const contribution={level1:{players:0,events:0},level2:{players:0,events:0}};
     for(const row of contributionRows.results||[]){const key=Number(row.referral_level)===1?"level1":"level2";contribution[key]={players:Number(row.players||0),events:Number(row.events||0)}}
     const tokenRewards=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) total,COUNT(*) rewards,COUNT(DISTINCT invited_user_id) qualified_referrals FROM future_token_referral_rewards WHERE beneficiary_id=? AND status='confirmed'").bind(id).first();
-    return json({monthKey:period.month_key,referralCode:profile.referral_code,inviteLink:"https://t.me/CryptoMinerWorld_bot?startapp=r_"+profile.referral_code,totalReferrals:mine?.total||0,activeReferrals:mine?.active||0,myRank:mine?.rank||null,players:(rows.results||[]).filter(x=>x.rank<=100).map(x=>({rank:x.rank,name:x.name,active:x.active,total:x.total})),prizes:[25000,15000,10000],activityRule:"Активный реферал — приглашённый игрок, завершивший хотя бы один раунд Pixel Tap в текущем месяце UTC.",referralContribution:contribution,futureTokenRewards:{total:Number(tokenRewards?.total||0),rewardRecords:Number(tokenRewards?.rewards||0),qualifiedReferrals:Number(tokenRewards?.qualified_referrals||0)}});
+    const tokenRewardRows=await env.DB.prepare("SELECT r.reward_role,r.amount,r.status,r.qualified_at,invited.display_name invited_name,invited.username invited_username,inviter.display_name inviter_name,inviter.username inviter_username FROM future_token_referral_rewards r JOIN players invited ON invited.telegram_id=r.invited_user_id LEFT JOIN referral_profiles irp ON irp.telegram_id=r.invited_user_id LEFT JOIN players inviter ON inviter.telegram_id=irp.referred_by WHERE r.beneficiary_id=? ORDER BY r.qualified_at DESC LIMIT 50").bind(id).all();
+    return json({monthKey:period.month_key,referralCode:profile.referral_code,inviteLink:"https://t.me/CryptoMinerWorld_bot?startapp=r_"+profile.referral_code,totalReferrals:mine?.total||0,activeReferrals:mine?.active||0,myRank:mine?.rank||null,players:(rows.results||[]).filter(x=>x.rank<=100).map(x=>({rank:x.rank,name:x.name,active:x.active,total:x.total})),prizes:[25000,15000,10000],activityRule:"Активный реферал — приглашённый игрок, завершивший хотя бы один раунд Pixel Tap в текущем месяце UTC.",referralContribution:contribution,futureTokenRewards:{total:Number(tokenRewards?.total||0),rewardRecords:Number(tokenRewards?.rewards||0),qualifiedReferrals:Number(tokenRewards?.qualified_referrals||0),records:(tokenRewardRows.results||[]).map(r=>({role:r.reward_role,amount:Number(r.amount||0),status:r.status,qualifiedAt:Number(r.qualified_at||0),counterparty:r.reward_role==="inviter"?(r.invited_name||r.invited_username||"Игрок"):(r.inviter_name||r.inviter_username||"Пригласивший")}))}});
    }
    if(url.pathname==="/api/season"&&req.method==="GET"){
     const id=String(u.id),season=await settleSeason(env);if(!season)return json({error:"Сезон пока не создан"},503);

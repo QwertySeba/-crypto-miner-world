@@ -78,11 +78,55 @@ pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
 instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
 assert.ok(Math.abs(Number(instance.incomePerHour) - 8.70912) < 0.00001, "L1 Pixel income with L2 base should include both multipliers");
 
-await request("/__staging/test/advance-cycle", "POST", {});
-const coinsBeforeClaim = Number(profile.coins);
-const claimedProfile = await request("/api/mining/claim", "POST", {});
-console.log("PASS four-hour manual claim");
-assert.ok(Number(claimedProfile.coins) > coinsBeforeClaim, "Manual four-hour claim should credit a positive reward");
+const snapshot = await request("/__staging/test/snapshot-cycle", "POST", {});
+console.log("PASS active-cycle rate snapshot");
+assert.equal(snapshot.claimReady, true);
+assert.ok(Math.abs(Number(snapshot.snapshotRate) - Number(snapshot.expectedRate)) < 1e-10, "Active cycle must retain its pre-change rate");
+assert.equal(Number(snapshot.claimableCoins), Number(snapshot.expectedReward), "Cycle reward must use the snapshotted rate after the catalog rate changes");
+
+const coinsBeforeSnapshotClaim = Number(profile.coins);
+const snapshotClaim = await request("/api/mining/claim", "POST", {});
+assert.equal(Number(snapshotClaim.coins) - coinsBeforeSnapshotClaim, Number(snapshot.expectedReward), "Manual claim must pay the snapshotted four-hour reward");
+console.log("PASS manual claim at snapshotted rate");
+
+const currentRatePerHour = Number(snapshotClaim.ratePerHour);
+assert.ok(currentRatePerHour > 0);
+const beforeOverdue = await request("/__staging/test/state", "POST", {});
+const expectedOverdueReward = Math.floor(14400 * currentRatePerHour / 3600 + Number(beforeOverdue.remainder));
+await request("/__staging/test/advance-cycle", "POST", { overdueHours: 48 });
+const overdueClaims = await Promise.allSettled([
+  request("/api/mining/claim", "POST", {}),
+  request("/api/mining/claim", "POST", {}),
+]);
+assert.equal(overdueClaims.filter((result) => result.status === "fulfilled").length, 1, "Concurrent duplicate manual claims must credit only once");
+assert.equal(overdueClaims.filter((result) => result.status === "rejected").length, 1, "One concurrent duplicate manual claim must be rejected");
+const rejectedClaim = overdueClaims.find((result) => result.status === "rejected");
+assert.match(String(rejectedClaim.reason), /HTTP 409/, "Duplicate manual claim must return HTTP 409");
+const afterOverdue = await request("/__staging/test/state", "POST", {});
+assert.equal(Number(afterOverdue.coins) - Number(beforeOverdue.coins), expectedOverdueReward, "A 48-hour overdue cycle must credit exactly one four-hour cycle");
+assert.equal(afterOverdue.claimReady, false);
+assert.ok(Number(afterOverdue.cycleEndsAt) > Math.floor(Date.now() / 1000), "Manual claim must start the next four-hour cycle");
+console.log("PASS 48-hour overdue cycle cap and concurrent claim idempotency");
+
+await request("/__staging/test/enable-auto-claim", "POST", {});
+const beforeAuto = await request("/__staging/test/state", "POST", {});
+const expectedAutoReward = Math.floor(14400 * currentRatePerHour / 3600 + Number(beforeAuto.remainder));
+await request("/__staging/test/advance-cycle", "POST", { overdueHours: 48 });
+await Promise.all([
+  request("/__staging/test/process-cycle", "POST", {}),
+  request("/__staging/test/process-cycle", "POST", {}),
+]);
+const afterAuto = await request("/__staging/test/state", "POST", {});
+assert.equal(afterAuto.autoClaim, true);
+assert.equal(Number(afterAuto.coins) - Number(beforeAuto.coins), expectedAutoReward, "Auto-claim must credit exactly one four-hour cycle");
+assert.equal(Number(afterAuto.autoClaimTransactions), Number(beforeAuto.autoClaimTransactions) + 1, "Concurrent Auto-claim processing must create exactly one transaction");
+assert.equal(afterAuto.claimReady, false, "Auto-claim must not leave a manual claim pending");
+assert.ok(Number(afterAuto.cycleEndsAt) > Math.floor(Date.now() / 1000), "Auto-claim must start the next four-hour cycle");
+await request("/__staging/test/process-cycle", "POST", {});
+const afterAutoRetry = await request("/__staging/test/state", "POST", {});
+assert.equal(Number(afterAutoRetry.coins), Number(afterAuto.coins), "Repeated Auto-claim processing must not credit twice");
+assert.equal(Number(afterAutoRetry.autoClaimTransactions), Number(afterAuto.autoClaimTransactions));
+console.log("PASS Auto-claim, concurrent processing and retry idempotency");
 
 const sold = await request("/api/miner/sell", "POST", { instance_id: instanceId });
 console.log("PASS miner sale");
@@ -96,7 +140,7 @@ console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "four-hour claim", "30% sale refund"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "30% sale refund"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

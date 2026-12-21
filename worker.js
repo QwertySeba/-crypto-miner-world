@@ -74,7 +74,8 @@ async function processAllMiningCycles(env){
  for(const row of rows.results||[])await processMiningCycle(env,row.telegram_id);
 }
 async function telegramApi(env,method,payload){
- const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+ const testPath=String(env.TELEGRAM_TEST_ENV||"")==="1"?"test/":"";
+ const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+testPath+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
  const d=await r.json();if(!d.ok)throw Error(d.description||("Telegram "+method+" failed"));return d.result;
 }
 async function queueDailyCoinStats(env){

@@ -33,7 +33,7 @@ async function processMiningCycle(env,id){
 }
 async function processAllMiningCycles(env){
  const now=Math.floor(Date.now()/1000);
- const rows=await env.DB.prepare("SELECT telegram_id FROM players WHERE mining_cycle_ends_at>0 AND mining_cycle_ends_at<=?").bind(now).all();
+ const rows=await env.DB.prepare("SELECT telegram_id FROM players WHERE mining_cycle_ends_at>0 AND mining_cycle_ends_at<=? AND (auto_claim=1 OR mining_claim_ready=0)").bind(now).all();
  for(const row of rows.results||[])await processMiningCycle(env,row.telegram_id);
 }
 async function telegramApi(env,method,payload){
@@ -58,11 +58,10 @@ async function handleTelegramUpdate(req,env){
  if(sp){
   const payload=String(sp.invoice_payload||""),id=String(msg.from?.id||""),charge=String(sp.telegram_payment_charge_id||"");
   if(sp.currency!=="XTR"||Number(sp.total_amount)!==250||!id||!charge)return json({ok:true});
-  const p=await env.DB.prepare("SELECT telegram_id,status FROM star_payments WHERE payload=?").bind(payload).first();
-  if(p&&String(p.telegram_id)===id&&p.status==="pending"){
-   const changed=await env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
-   if(changed.meta?.changes)await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
-  }
+  await env.DB.batch([
+   env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='pending' AND currency='XTR' AND amount=250)").bind(id,payload,id),
+   env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND currency='XTR' AND amount=250").bind(charge,payload,id)
+  ]);
  }
  return json({ok:true});
 }

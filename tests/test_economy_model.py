@@ -79,6 +79,9 @@ class EconomyModelTests(unittest.TestCase):
         self.assertIn("x.saleRefund", APP)
         self.assertIn("x.nextUpgradeCost", APP)
         self.assertIn("x.incomePerHour", APP)
+        self.assertIn("upgradePaybackHours", WORKER)
+        self.assertIn("baseUpgradePaybackHours", WORKER)
+        self.assertIn("Окупаемость улучшения:", APP)
         self.assertNotIn("level*1.5", APP)
         self.assertNotIn("price)*0.25", APP)
 

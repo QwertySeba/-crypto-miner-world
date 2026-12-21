@@ -67,3 +67,5 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 .achievement-card.unlocked{box-shadow:0 0 18px #42d4a010}
 .bottom-nav{box-shadow:0 -10px 28px #02071266}
 @media(prefers-reduced-motion:reduce){button,.miner-card,.task-card,.inventory-item{transition:none!important}}
+
+.miner-yield{width:100%;display:grid;gap:6px;padding:10px 11px;border:1px solid #2d766b;border-radius:9px;background:linear-gradient(110deg,#123b3b,#162f40);font-size:10px;color:#a8c9c4}.miner-yield span{display:flex;justify-content:space-between;gap:8px}.miner-yield b{color:#8cf0c0;white-space:nowrap}.miner-buy-row{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.miner-buy-row .primary-btn{margin:0;padding:12px 8px;font-size:9px}.stars-buy-btn{border:1px solid #a48aff;border-radius:9px;padding:11px 8px;background:linear-gradient(110deg,#7657df,#9b6aff);color:#fff;font-size:9px;font-weight:1000;letter-spacing:.3px}.stars-buy-btn:disabled{opacity:.4}

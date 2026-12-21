@@ -285,7 +285,7 @@ async function ensureReferralProfile(env,telegramId,startParam){
 }
 async function player(env,u){
  const id=String(u.id);
- await env.DB.prepare("INSERT OR IGNORE INTO players(telegram_id,username,display_name,coins) VALUES(?,?,?,500)").bind(id,u.username||null,(u.first_name||"Player").slice(0,80)).run();
+ await env.DB.prepare("INSERT OR IGNORE INTO players(telegram_id,username,display_name,coins) VALUES(?,?,?,?)").bind(id,u.username||null,(u.first_name||"Player").slice(0,80),env.ENVIRONMENT==="staging"?100000:500).run();
  await ensureReferralProfile(env,id,u.start_param);
  await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,'pixel-miner-1',0)").bind(id).run();
  await env.DB.prepare("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<10) INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT i.telegram_id,i.miner_id,i.upgrade_level FROM inventory i JOIN seq ON seq.n>(SELECT COUNT(*) FROM miner_instances x WHERE x.telegram_id=i.telegram_id AND x.miner_id=i.miner_id) AND seq.n<=i.quantity WHERE i.telegram_id=?").bind(id).run();
@@ -395,6 +395,13 @@ async function settleSeason(env){
 
 export default{async fetch(req,env){
  const url=new URL(req.url);
+ const stagingTestAuthorized=env.ENVIRONMENT==="staging"&&!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY;
+ if(env.ENVIRONMENT==="staging"&&url.pathname==="/telegram/webhook")return new Response("Not found",{status:404});
+ if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/test/advance-cycle"&&req.method==="POST"){
+  if(!stagingTestAuthorized)return json({error:"Unauthorized staging test request"},401);
+  await env.DB.prepare("UPDATE players SET mining_cycle_started_at=unixepoch()-14400,mining_cycle_ends_at=unixepoch()-1,mining_cycle_rate=NULL,mining_claim_ready=0,mining_claimable_coins=0 WHERE telegram_id=?").bind("9990000001").run();
+  return json({success:true,cycle:"advanced",testUser:"9990000001"});
+ }
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/health"&&req.method==="GET"){
   try{
    const [miners,players,transactions,instances]=await Promise.all([
@@ -408,11 +415,17 @@ export default{async fetch(req,env){
  }
  if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
  if(url.pathname.startsWith("/api/")){
-  if(!env.DB||!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
+  if(!env.DB)return json({error:"Сервер не настроен"},503);
   let u;
-  try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}
-  catch(error){console.error("telegram_verify_failed",String(error?.stack||error));return json({error:"Ошибка проверки Telegram",detail:String(error?.message||error)},500)}
-  if(!u)return json({error:"Telegram авторизация не прошла. Откройте игру через Telegram."},401);
+  if(env.ENVIRONMENT==="staging"){
+   if(!stagingTestAuthorized)return json({error:"Требуется ключ staging-тестирования."},401);
+   u={id:"9990000001",username:"staging_tester",first_name:"Staging Tester"};
+  }else{
+   if(!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
+   try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}
+   catch(error){console.error("telegram_verify_failed",String(error?.stack||error));return json({error:"Ошибка проверки Telegram",detail:String(error?.message||error)},500)}
+   if(!u)return json({error:"Telegram авторизация не прошла. Откройте игру через Telegram."},401);
+  }
   try{
    if(url.pathname==="/api/leaderboard"&&req.method==="GET"){
     const id=String(u.id),type=["weekly","xp","power"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"weekly";

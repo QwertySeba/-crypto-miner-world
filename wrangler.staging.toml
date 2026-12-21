@@ -11,3 +11,4 @@ database_id = "f9957177-77a8-46ac-9f3b-bddf628a31b0"
 [vars]
 ENVIRONMENT = "staging"
 PROGRESS_OUTBOX_ENABLED = "1"
+TELEGRAM_TEST_ENV = "1"

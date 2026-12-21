@@ -128,6 +128,15 @@ assert.equal(Number(afterAutoRetry.coins), Number(afterAuto.coins), "Repeated Au
 assert.equal(Number(afterAutoRetry.autoClaimTransactions), Number(afterAuto.autoClaimTransactions));
 console.log("PASS Auto-claim, concurrent processing and retry idempotency");
 
+const projection = await request("/__staging/test/drain-outbox", "POST", {});
+assert.equal(Number(projection.outboxPending), 0, "All this test user's progress events should be projected");
+assert.equal(Number(projection.snapshotMiningClaims), 3, "Snapshot must record the three successful manual/automatic mining claims");
+assert.equal(Number(projection.referralContributions), 0, "A user without an inviter must not create referral contribution records");
+const projectionRetry = await request("/__staging/test/drain-outbox", "POST", {});
+assert.equal(Number(projectionRetry.snapshotMiningClaims), Number(projection.snapshotMiningClaims), "Outbox retry must not duplicate Snapshot events");
+assert.equal(Number(projectionRetry.outboxProcessed), Number(projection.outboxProcessed), "Outbox retry must remain idempotent");
+console.log("PASS progress outbox, Snapshot projection and retry idempotency");
+
 const sold = await request("/api/miner/sell", "POST", { instance_id: instanceId });
 console.log("PASS miner sale");
 assert.equal(Number(sold.sale.refund), 150, "Pixel sale should refund 30% of its 500 Coin base price");
@@ -140,7 +149,7 @@ console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "30% sale refund"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

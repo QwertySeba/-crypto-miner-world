@@ -555,6 +555,7 @@ export default{async fetch(req,env){
     if(!taskId||!telegramId||!["approve","reject"].includes(decision))return json({error:"Укажите task_id, telegram_id и decision approve/reject."},400);
     const claim=await env.DB.prepare("SELECT * FROM sponsor_task_claims WHERE task_id=? AND telegram_id=? AND status='pending'").bind(taskId,telegramId).first();
     if(!claim)return json({error:"Ожидающая заявка не найдена."},404);
+    if(decision==="approve"&&(Number(claim.reward_coins)>50000||Number(claim.reward_xp)>1000))return json({error:"Награда превышает безопасный лимит. Отклоните заявку и создайте задание с корректной наградой."},409);
     if(decision==="reject"){
      await env.DB.prepare("UPDATE sponsor_task_claims SET status='rejected',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id) VALUES(?,?,?,?)").bind(String(u.id),"claim_rejected",taskId,telegramId).run();

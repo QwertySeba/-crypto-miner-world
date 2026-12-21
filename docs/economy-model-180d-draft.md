@@ -254,3 +254,41 @@ Track daily, without storing unnecessary personal data:
 - progression time between miner classes and base levels.
 
 Use aggregate cohorts to recalibrate sink costs. Do not change a user's existing balance or retroactively rewrite transactions.
+
+
+## 9. Additional source audit — exact frontend/backend touchpoints
+
+Read-only source inspection of `main` confirms the following implementation details:
+
+### Worker
+- `miningRate()` currently calculates each miner as `income_per_hour + upgrade_level × 1.5`, then applies the current base multiplier.
+- `/api/miner/upgrade` currently charges `2,500 × (current_level + 1)`.
+- `/api/base/upgrade` currently uses fixed prices `{2: 5,000, 3: 15,000, 4: 40,000, 5: 100,000}`.
+- `/api/miner/sell` currently calculates the refund as `floor(base_price × 0.25)`.
+- The profile response exposes base `incomeMultiplier`, `nextCost`, and `nextUpgradeCost`; these must be computed from the same authoritative server-side economy functions used by purchase and settlement routes.
+
+### `public/app.js`
+- Shop cards currently show income/hour, 4-hour income, and a simple purchase payback.
+- Inventory cards currently duplicate the old `base_income + level × 1.5` formula and fixed upgrade-cost formula.
+- The inventory sale button and its confirmation currently display a 25% refund. Both must change together with the backend refund rule.
+- The base upgrade card currently displays the `nextCost` returned by the profile and calls `/api/base/upgrade`.
+- The frontend must not independently reimplement dynamic base pricing or miner upgrade pricing. It should render authoritative server-returned fields such as `nextUpgradeCost`, `saleRefund`, and `incomePerHour`.
+
+### Duplicate/embedded UI risk
+The repository contains a substantial UI implementation embedded in `worker.js` as well as `public/app.js`. Before coding, verify which asset path is actually served in production and whether both copies are active. If both are active/fallbacks, update and validate both; do not leave two divergent economy implementations.
+
+### Required shared response contract
+For each miner instance, the profile API should return:
+- `incomePerHour` — effective current hourly income after miner level and base multiplier;
+- `incomePerCycle` — effective four-hour output;
+- `upgradeLevel`, `nextUpgradeCost`;
+- `saleRefund` — exact amount backend would credit;
+- optional `paybackHours` for the next upgrade, derived from the incremental hourly income.
+
+For the base card, return:
+- current base level and multiplier;
+- next multiplier;
+- server-calculated next upgrade cost;
+- expected incremental Coins/hour and estimated payback under 8h, 16h, and 24h activity assumptions.
+
+The client should display these values, not calculate transaction-critical values itself.

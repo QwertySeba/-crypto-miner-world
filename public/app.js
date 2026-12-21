@@ -1,7 +1,7 @@
 const tg=window.Telegram?.WebApp;
 if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#090e1b");tg.setBackgroundColor?.("#090e1b")}
 const $=id=>document.getElementById(id);
-let state={coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,upgradeLevel:0,nextUpgradeCost:250,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],profile:null,leaderboardType:"weekly",leaderboard:null};
+let state={coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,upgradeLevel:0,nextUpgradeCost:250,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null};
 function notice(s){$("notice").textContent=s}
 function accruedBalance(){
  const elapsed=state.miningUpdatedAt?Math.max(0,Date.now()/1000-state.miningUpdatedAt):0;
@@ -48,6 +48,8 @@ async function refreshLeaderboard(type=state.leaderboardType||"weekly"){
  $("leaderboardRows").innerHTML=(d.players||[]).map(x=>'<div class="leader-row"><b class="leader-place">#'+x.rank+'</b><span class="leader-name">'+escapeText(x.name)+'</span><strong class="leader-score">'+Number(x.score||0).toLocaleString("ru-RU")+(type==="power"?" TH/s":type==="weekly"?" XP":" XP")+'</strong></div>').join("")||'<div class="shop-empty">Пока нет участников рейтинга.</div>';
  }catch(e){$("leaderboardRows").innerHTML='<div class="shop-empty">Не удалось загрузить рейтинг: '+escapeText(e.message)+'</div>'}
 }
+async function refreshSeason(){ $("seasonRows").innerHTML='<div class="shop-empty">Загружаем сезонный рейтинг…</div>'; try{const d=await api("/api/season");state.season=d;$("seasonTitle").textContent=d.season?.title||"СЕЗОН";$("seasonHeader").textContent=(d.season?.title||"SEASON 01").toUpperCase();const start=d.season?.startsAt?new Date(d.season.startsAt*1000).toLocaleDateString("ru-RU"):"—",end=d.season?.endsAt?new Date(d.season.endsAt*1000).toLocaleDateString("ru-RU"):"—";$("seasonDates").textContent="Период: "+start+" — "+end;$("seasonMine").textContent=d.myRank?"Ваша позиция: №"+d.myRank+" · "+Number(d.myScore||0).toLocaleString("ru-RU")+" сезонных XP":"Ваша позиция появится после первого начисления XP в сезоне.";$("seasonRows").innerHTML=(d.players||[]).map(x=>'<div class="leader-row"><b class="leader-place">#'+x.rank+'</b><span class="leader-name">'+escapeText(x.name)+'</span><strong class="leader-score">'+Number(x.score||0).toLocaleString("ru-RU")+' XP</strong></div>').join("")||'<div class="shop-empty">Пока нет участников сезонного рейтинга.</div>';updateSeasonCountdown()}catch(e){$("seasonRows").innerHTML='<div class="shop-empty">Не удалось загрузить сезон: '+escapeText(e.message)+'</div>'}}
+function updateSeasonCountdown(){const end=state.season?.season?.endsAt;if(!end)return;const left=Math.max(0,end-Math.floor(Date.now()/1000)),days=Math.floor(left/86400),hours=Math.floor(left%86400/3600),minutes=Math.floor(left%3600/60);$("seasonCountdown").textContent=days+"д "+String(hours).padStart(2,"0")+"ч "+String(minutes).padStart(2,"0")+"м"}
 async function refreshProfile(showNotice=false){
  const d=await api("/api/me");state={...state,...d,authenticated:true};
  if(showNotice)notice("Telegram подключён · пассивный майнинг работает · прогресс сохраняется.");
@@ -68,9 +70,9 @@ $("taskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[
 $("upgradeBtn").addEventListener("click",async()=>{if(state.upgradeBusy||!state.authenticated||state.owned<1||state.upgradeLevel>=5||state.coins<state.nextUpgradeCost)return;state.upgradeBusy=true;render();try{const d=await api("/api/upgrade",{});state={...state,...d,authenticated:true};notice("Улучшение установлено! Мощность майнеров увеличена.")}catch(e){notice("Не удалось улучшить оборудование: "+e.message)}finally{state.upgradeBusy=false;render()}});
 for(let i=0;i<3;i++)$("slot"+i).addEventListener("click",()=>notice(i<(state.owned||0)?"В этом слоте установлен PIXEL MINER I · 10 TH/s":"Пустой слот. Приобретите майнер в магазине."));
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{
- const tab=btn.dataset.tab;if(tab==="rating"&&state.authenticated)refreshLeaderboard(state.leaderboardType||"weekly");document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
+ const tab=btn.dataset.tab;if(tab==="rating"&&state.authenticated){refreshLeaderboard(state.leaderboardType||"weekly");refreshSeason()}document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
 }));
 document.querySelectorAll("[data-leaderboard-type]").forEach(btn=>btn.addEventListener("click",()=>refreshLeaderboard(btn.dataset.leaderboardType)));
 render();load();
 setInterval(()=>{if(state.authenticated)refreshProfile().catch(e=>notice("Не удалось обновить майнинг: "+e.message))},60000);
-setInterval(()=>{if(state.authenticated)render()},5000);
+setInterval(()=>{if(state.authenticated)render();updateSeasonCountdown()},5000);

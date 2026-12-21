@@ -3,6 +3,14 @@
 **Status:** preparation document. Not approval to deploy.  
 **Production:** do not merge this branch, apply its migrations, change the production Worker, or alter production D1 until the user explicitly approves the exact release commit and rollout.
 
+## Verified preparation baseline (2026-12-21)
+
+- Staging Worker code deployed: `b2a3657c15378b8ed83371317275603a28dbfe41`; staging D1: `f9957177-77a8-46ac-9f3b-bddf628a31b0`.
+- Full staging API smoke run `50857224487`: success, including mining, old-cycle preservation, concurrency, Auto-claim processing, Snapshot/outbox, referral qualification, and refund-lease fixture coverage.
+- Latest branch validation run `50858179199`: success on branch head `4d859d0d888d7d1f578510778ce268af96163538`. Changes after the staging deployment were documentation/validation-workflow only.
+- Staging currently has no Telegram bot token, no scheduled triggers, and no production user data. Real Stars end-to-end validation remains pending creation of a bot in Telegram's dedicated test environment.
+- Production `main`, Worker, and D1 remain unchanged.
+
 ## Release gates
 
 - [ ] Candidate miner catalog, +8% upgrade progression, dynamic base pricing, 30% sale refund, and 4-hour cycle behavior explicitly approved.

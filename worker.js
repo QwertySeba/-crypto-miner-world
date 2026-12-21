@@ -328,8 +328,22 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/admin/sponsor-tasks"&&req.method==="GET"){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт. Настройте SPONSOR_ADMIN_IDS в переменных Worker."},403);
-    const rows=await env.DB.prepare("SELECT t.*, (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved')) claim_count FROM sponsor_tasks t ORDER BY t.created_at DESC LIMIT 200").all();
+    const rows=await env.DB.prepare("SELECT t.*, (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved')) claim_count FROM sponsor_tasks t WHERE t.deleted_at IS NULL ORDER BY t.created_at DESC LIMIT 200").all();
     return json({tasks:rows.results||[]});
+   }
+
+   if(url.pathname==="/api/admin/sponsor-tasks/delete"&&req.method==="POST"){
+    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const taskId=String(body.task_id||"").trim();
+    if(!taskId)return json({error:"Не указан идентификатор задания."},400);
+    const task=await env.DB.prepare("SELECT task_id,title,status FROM sponsor_tasks WHERE task_id=? AND deleted_at IS NULL").bind(taskId).first();
+    if(!task)return json({error:"Задание не найдено или уже удалено."},404);
+    const result=await env.DB.prepare("UPDATE sponsor_tasks SET deleted_at=unixepoch(),status='paused',updated_at=unixepoch() WHERE task_id=? AND deleted_at IS NULL").bind(taskId).run();
+    if(!result.meta?.changes)return json({error:"Задание уже удалено."},409);
+    await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,details) VALUES(?,?,?,?)").bind(String(u.id),"task_deleted",taskId,JSON.stringify({title:task.title,previous_status:task.status})).run();
+    return json({success:true,task_id:taskId});
    }
    if(url.pathname==="/api/admin/sponsor-audit"&&req.method==="GET"){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
@@ -393,7 +407,7 @@ export default{async fetch(req,env){
 
    if(url.pathname==="/api/sponsor-tasks"&&req.method==="GET"){
     const id=String(u.id);await player(env,u);
-    const rows=await env.DB.prepare("SELECT t.task_id,t.sponsor_name,t.title,t.description,t.task_type,t.verification_type,t.link_url,t.reward_coins,t.reward_xp,t.max_claims,c.status claim_status,(SELECT COUNT(*) FROM sponsor_task_claims x WHERE x.task_id=t.task_id AND x.status IN ('pending','approved')) claim_count FROM sponsor_tasks t LEFT JOIN sponsor_task_claims c ON c.task_id=t.task_id AND c.telegram_id=? WHERE t.status='active' AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) ORDER BY t.created_at DESC LIMIT 100").bind(id).all();
+    const rows=await env.DB.prepare("SELECT t.task_id,t.sponsor_name,t.title,t.description,t.task_type,t.verification_type,t.link_url,t.reward_coins,t.reward_xp,t.max_claims,c.status claim_status,(SELECT COUNT(*) FROM sponsor_task_claims x WHERE x.task_id=t.task_id AND x.status IN ('pending','approved')) claim_count FROM sponsor_tasks t LEFT JOIN sponsor_task_claims c ON c.task_id=t.task_id AND c.telegram_id=? WHERE t.deleted_at IS NULL AND t.status='active' AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) ORDER BY t.created_at DESC LIMIT 100").bind(id).all();
     const tasks=(rows.results||[]).map(t=>({...t,available:!t.claim_status&&(t.max_claims===null||t.claim_count<t.max_claims)}));
     return json({tasks});
    }

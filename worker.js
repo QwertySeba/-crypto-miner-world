@@ -579,8 +579,8 @@ export default{async fetch(req,env){
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,target_telegram_id) VALUES(?,?,?,?)").bind(String(u.id),"claim_rejected",taskId,telegramId).run();
      return json({success:true,status:"rejected"});
     }
-    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending'").bind(String(u.id),taskId,telegramId).run();
-    if(!updated.meta?.changes)return json({error:"Заявка уже обработана."},409);
+    const updated=await env.DB.prepare("UPDATE sponsor_task_claims SET status='approved',reviewed_at=unixepoch(),reviewer_id=? WHERE task_id=? AND telegram_id=? AND status='pending' AND EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status='approved')<t.max_claims)").bind(String(u.id),taskId,telegramId,taskId).run();
+    if(!updated.meta?.changes)return json({error:"Заявка уже обработана, задание неактивно или лимит участников исчерпан."},409);
     try{
      const statements=[];
      if(claim.reward_coins>0){statements.push(env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=?").bind(claim.reward_coins,telegramId));statements.push(env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) VALUES(?,'sponsor_task_reward','coins',?,?)").bind(telegramId,claim.reward_coins,taskId))}

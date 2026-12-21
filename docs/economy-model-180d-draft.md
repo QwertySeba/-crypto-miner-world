@@ -177,7 +177,7 @@ The sink system must not tax users for simply owning miners, must not reduce alr
 
 ### 8.1 Dynamic pricing unit
 
-Define `D = current effective farm income per day`, calculated from the player's current miner levels, base multiplier, and selected activity baseline. For a stable comparison use 16 active hours/day; the UI may also show the 8h and 24h equivalents.
+Define `D = current effective farm income per hour × 16`, calculated from the player's current miner levels and base multiplier. This is a fixed reference unit for every account, independent of whether the player manually claims 8, 16, or 24 hours/day. The UI may show the 8h and 24h earning equivalents, but must not change the price basis based on a self-selected activity setting.
 
 Costs should be calculated at purchase time, rounded up to whole Coins, and stored as immutable transaction amounts. Never recalculate historical purchases after a balance or farm change.
 

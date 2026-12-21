@@ -1,0 +1,30 @@
+name: Economy Test Branch Validation
+
+on:
+  push:
+    branches: [economy-test-implementation]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'worker.js'
+      - 'public/app.js'
+      - 'migrations/0002_economy_test.sql'
+      - 'tests/test_economy_model.py'
+      - '.github/workflows/economy-test.yml'
+
+jobs:
+  validate-only:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Worker JavaScript
+        run: node --check worker.js
+      - name: Validate Mini App JavaScript
+        run: node --check public/app.js
+      - name: Run economy model and regression tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v

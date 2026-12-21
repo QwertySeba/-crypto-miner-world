@@ -59,8 +59,20 @@ Migration `0003_economy_test.sql` adds nullable `players.mining_cycle_rate` and 
 - The staging Worker routes Telegram Bot API calls through the dedicated test endpoint (`/test/METHOD`) and sets the webhook to its own staging URL, never the production Worker. Its Telegram webhook is disabled when no staging bot token is configured.
 - `ENVIRONMENT=staging` supports two isolated authentication paths: a short-lived secret-gated synthetic identity for CI, and Telegram Web App initData verification using the separate test bot token. CI synthetic IDs are unique per run; staging test accounts start with 100,000 test Coins.
 - The workflow masks the ephemeral `STAGING_TEST_KEY` and deletes it in an `always()` cleanup step. The optional test-bot token is stored only as a GitHub Actions secret and Cloudflare staging Worker secret; it is never printed in logs.
+- Migration `0004_star_refund_state.sql` was applied only to staging D1; the `d1_migrations` ledger now records migrations 0001–0004. The staging deploy workflow intentionally does not run D1 migrations. Any future schema migration must be reviewed and explicitly applied to staging D1 before deploying code that depends on it.
 - Public health endpoint: `/__staging/health` (read-only counts only). Protected staging-only test operations cover cycle advancement, old-rate snapshot simulation, Auto-claim enablement without payment, cycle processing/state inspection, and user-scoped progress-outbox draining. These operations require the short-lived staging test secret and cannot run in production.
 - No production player, transaction, referral, Snapshot, Telegram payment, or secret data was copied to staging.
+
+## Telegram Stars test setup
+
+1. On iOS Telegram, open Settings and tap the Settings icon ten times to reveal the debug menu. Choose Accounts → Login to another account → Test. This uses Telegram's separate test server account; it does not log out or modify the production account.
+2. In that test account, open the test-server version of `@BotFather` and create a new test bot. Do not use `@CryptoMinerWorld_bot` or its production token.
+3. In the repository, open Settings → Secrets and variables → Actions → New repository secret. Set the name to `STAGING_BOT_TOKEN` and paste only the test-server bot token into the secret value. Never put a bot token in chat or commit it to Git.
+4. The next staging workflow run stores this token as the staging Worker secret `BOT_TOKEN`. The Worker uses Telegram's dedicated `/test/METHOD` Bot API path and configures the webhook to the staging Worker URL.
+5. In the test BotFather, configure the bot's Mini App/menu button to open `https://crypto-miner-world-staging.muradguseinov500.workers.dev/`. Open it from the Telegram test account so the Mini App receives valid test-server initData.
+6. Test both lifetime Auto-claim (250 Stars) and at least one Stars miner purchase. Verify invoice creation, pre-checkout approval, successful-payment delivery, duplicate webhook handling, D1 ledger entries, and entitlement state. Also test an unavailable-slot refund and retry handling. Use only test Stars.
+
+The optional GitHub secret is automatically removed from the staging Worker if it is absent on a later workflow run. A configured test token persists in staging until it is explicitly removed. It never changes the production bot's token or webhook.
 
 ## Validation
 

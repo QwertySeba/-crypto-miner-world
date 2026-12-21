@@ -397,10 +397,47 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  const stagingTestUserId=req.headers.get("X-Staging-Test-User")||"",stagingTestAuthorized=env.ENVIRONMENT==="staging"&&!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY&&/^9[0-9]{8,14}$/.test(stagingTestUserId);
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/telegram/webhook")return new Response("Not found",{status:404});
- if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/test/advance-cycle"&&req.method==="POST"){
+ if(env.ENVIRONMENT==="staging"&&url.pathname.startsWith("/__staging/test/")&&req.method==="POST"){
   if(!stagingTestAuthorized)return json({error:"Unauthorized staging test request"},401);
-  await env.DB.prepare("UPDATE players SET mining_cycle_started_at=unixepoch()-14400,mining_cycle_ends_at=unixepoch()-1,mining_cycle_rate=NULL,mining_claim_ready=0,mining_claimable_coins=0 WHERE telegram_id=?").bind(stagingTestUserId).run();
-  return json({success:true,cycle:"advanced",testUser:"9990000001"});
+  const id=stagingTestUserId;
+  if(url.pathname==="/__staging/test/advance-cycle"){
+   let body={};try{body=await req.json()}catch{}
+   const overdueHours=Math.max(4,Math.min(168,Number(body.overdueHours)||4)),overdueSeconds=Math.floor(overdueHours*3600);
+   await env.DB.prepare("UPDATE players SET mining_cycle_started_at=unixepoch()-?,mining_cycle_ends_at=unixepoch()-(?-14400),mining_claim_ready=0,mining_claimable_coins=0 WHERE telegram_id=?").bind(overdueSeconds,overdueSeconds,id).run();
+   return json({success:true,cycle:"advanced",overdueHours});
+  }
+  if(url.pathname==="/__staging/test/enable-auto-claim"){
+   await env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=?").bind(id).run();
+   return json({success:true,autoClaim:true,testOnly:true});
+  }
+  if(url.pathname==="/__staging/test/process-cycle"){
+   await processMiningCycle(env,id);
+   const state=await env.DB.prepare("SELECT coins,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_cycle_rate,mining_remainder,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
+   const count=await env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='mining_auto_claim'").bind(id).first();
+   return json({success:true,coins:Number(state?.coins||0),autoClaim:!!state?.auto_claim,cycleStartedAt:Number(state?.mining_cycle_started_at||0),cycleEndsAt:Number(state?.mining_cycle_ends_at||0),cycleRate:Number(state?.mining_cycle_rate||0),remainder:Number(state?.mining_remainder||0),claimableCoins:Number(state?.mining_claimable_coins||0),claimReady:!!state?.mining_claim_ready,autoClaimTransactions:Number(count?.n||0)});
+  }
+  if(url.pathname==="/__staging/test/state"){
+   const state=await env.DB.prepare("SELECT coins,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_cycle_rate,mining_remainder,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
+   const count=await env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='mining_auto_claim'").bind(id).first();
+   return json({coins:Number(state?.coins||0),autoClaim:!!state?.auto_claim,cycleStartedAt:Number(state?.mining_cycle_started_at||0),cycleEndsAt:Number(state?.mining_cycle_ends_at||0),cycleRate:Number(state?.mining_cycle_rate||0),remainder:Number(state?.mining_remainder||0),claimableCoins:Number(state?.mining_claimable_coins||0),claimReady:!!state?.mining_claim_ready,autoClaimTransactions:Number(count?.n||0)});
+  }
+  if(url.pathname==="/__staging/test/snapshot-cycle"){
+   const miner=await env.DB.prepare("SELECT income_per_hour FROM miners WHERE id='pixel-miner-1'").first();
+   if(!miner)return json({error:"Staging miner catalog is unavailable"},500);
+   const playerRow=await env.DB.prepare("SELECT base_level,mining_remainder FROM players WHERE telegram_id=?").bind(id).first();
+   const rawRate=await rawFarmHourlyIncome(env,id),baseMultiplier=ECONOMY_BASE_MULTIPLIERS[Number(playerRow?.base_level||1)]||1;
+   const oldRate=rawRate*baseMultiplier/3600,now=Math.floor(Date.now()/1000),remainder=Number(playerRow?.mining_remainder||0);
+   await env.DB.prepare("UPDATE players SET mining_cycle_started_at=?,mining_cycle_ends_at=?,mining_cycle_rate=?,mining_claim_ready=0,mining_claimable_coins=0 WHERE telegram_id=?").bind(now-14400,now-1,oldRate,id).run();
+   try{
+    await env.DB.prepare("UPDATE miners SET income_per_hour=income_per_hour+100 WHERE id='pixel-miner-1'").run();
+    await processMiningCycle(env,id);
+   }finally{
+    await env.DB.prepare("UPDATE miners SET income_per_hour=? WHERE id='pixel-miner-1'").bind(Number(miner.income_per_hour)).run();
+   }
+   const result=await env.DB.prepare("SELECT mining_cycle_rate,mining_claimable_coins,mining_claim_ready FROM players WHERE telegram_id=?").bind(id).first();
+   return json({success:true,expectedReward:Math.floor(14400*oldRate+remainder),claimableCoins:Number(result?.mining_claimable_coins||0),snapshotRate:Number(result?.mining_cycle_rate||0),expectedRate:oldRate,claimReady:!!result?.mining_claim_ready});
+  }
+  return json({error:"Unknown staging test operation"},404);
  }
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/health"&&req.method==="GET"){
   try{

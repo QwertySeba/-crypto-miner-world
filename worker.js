@@ -147,6 +147,25 @@ async function updateSnapshotScore(env,id){
  const best=await env.DB.prepare("SELECT MAX(score) best_score,MIN(snapshot_date) first_recorded,MAX(snapshot_date) last_recorded FROM snapshot_score_history WHERE telegram_id=?").bind(String(id)).first();
  return {currentScore:score,recordedBestScore:Number(best?.best_score||score),components,firstRecorded:best?.first_recorded||day,lastRecorded:best?.last_recorded||day,formulaStatus:'provisional_not_token_conversion'};
 }
+async function ensureReferralProfile(env,telegramId,startParam){
+ const id=String(telegramId);
+ let profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by,created_at,first_miner_at,first_valid_action_at FROM referral_profiles WHERE telegram_id=?").bind(id).first();
+ if(profile)return profile;
+ const raw=String(startParam||"").trim();
+ const incomingCode=raw.startsWith("r_")?raw.slice(2).trim().toUpperCase():raw.toUpperCase();
+ let inviterId=null;
+ if(incomingCode&&incomingCode.length<=64){
+  const inviter=await env.DB.prepare("SELECT telegram_id FROM referral_profiles WHERE referral_code=? AND telegram_id<>?").bind(incomingCode,id).first();
+  if(inviter)inviterId=String(inviter.telegram_id);
+ }
+ for(let attempt=0;attempt<5;attempt++){
+  const code=crypto.randomUUID().replace(/-/g,"").slice(0,10).toUpperCase();
+  await env.DB.prepare("INSERT OR IGNORE INTO referral_profiles(telegram_id,referral_code,referred_by,created_at) VALUES(?,?,?,unixepoch())").bind(id,code,inviterId).run();
+  profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by,created_at,first_miner_at,first_valid_action_at FROM referral_profiles WHERE telegram_id=?").bind(id).first();
+  if(profile)return profile;
+ }
+ throw new Error("Не удалось создать реферальный профиль после нескольких попыток");
+}
 async function player(env,u){
  const id=String(u.id);
  await env.DB.prepare("INSERT OR IGNORE INTO players(telegram_id,username,display_name,coins) VALUES(?,?,?,500)").bind(id,u.username||null,(u.first_name||"Player").slice(0,80)).run();

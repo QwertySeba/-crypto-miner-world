@@ -85,6 +85,13 @@ class EconomyModelTests(unittest.TestCase):
         self.assertNotIn("level*1.5", APP)
         self.assertNotIn("price)*0.25", APP)
 
+
+    def test_inventory_displays_server_farm_hourly_and_cycle_income(self):
+        self.assertIn('id="inventoryRate"', (ROOT / "public" / "index.html").read_text())
+        self.assertIn('id="inventoryCycleIncome"', (ROOT / "public" / "index.html").read_text())
+        self.assertIn('Number(state.ratePerHour||0).toFixed(2)', APP)
+        self.assertIn('(Number(state.ratePerHour||0)*4).toFixed(2)', APP)
+
     def test_migration_snapshots_unsettled_legacy_cycle_before_catalog_update(self):
         import sqlite3
 

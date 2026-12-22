@@ -187,3 +187,14 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - Staging deploy #69: SUCCESS; full isolated smoke suite passed.
 - Validation: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51055626702
 - Staging: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51055626769
+
+
+
+## Additional Stars transient-failure recovery audit — 2026-12-22
+
+- Added a staging-only Worker-handler test for a temporary Telegram refund API failure before Telegram accepts the refund.
+- The test verifies that the first failed attempt releases the 90-second lease and records the error, a repeated webhook retries the refund, and a third duplicate delivery is a no-op.
+- The test checks the final payment status, cleared lease/error, two API attempts, and exactly one refund transaction for the exact Stars amount.
+- Implementation commit: `c4233a0926f6619752749f3bc6d6b2330585fc2e`.
+- Validation and staging workflows are expected to run on this commit; do not mark this test passed until their logs confirm it.
+- This test uses an injected mock API and synthetic staging identity only. It does not call Telegram's live payment API or charge real Stars.

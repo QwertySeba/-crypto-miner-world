@@ -127,7 +127,7 @@ async function refundStarPaymentOnce(env,payload,id,charge){
   throw error;
  }
 }
-async function handleTelegramUpdate(req,env){
+async function handleTelegramUpdate(req,env,apiCall=telegramApi){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
  const update=await req.json();
@@ -135,7 +135,7 @@ async function handleTelegramUpdate(req,env){
   const q=update.pre_checkout_query,payload=String(q.invoice_payload||"");
   const payment=await env.DB.prepare("SELECT telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
   const valid=payment&&payment.status==="pending"&&payment.currency==="XTR"&&String(payment.telegram_id)===String(q.from.id)&&Number(q.total_amount)===Number(payment.amount)&&q.currency==="XTR";
-  await telegramApi(env,"answerPreCheckoutQuery",{pre_checkout_query_id:q.id,ok:!!valid,error_message:valid?undefined:"Платёж не прошёл проверку. Создайте новый счёт."});
+  await apiCall(env,"answerPreCheckoutQuery",{pre_checkout_query_id:q.id,ok:!!valid,error_message:valid?undefined:"Платёж не прошёл проверку. Создайте новый счёт."});
   return json({ok:true});
  }
  const msg=update.message,sp=msg?.successful_payment;
@@ -442,6 +442,30 @@ export default{async fetch(req,env){
  if(env.ENVIRONMENT==="staging"&&url.pathname.startsWith("/__staging/test/")&&req.method==="POST"){
   if(!stagingTestAuthorized)return json({error:"Unauthorized staging test request"},401);
   const id=stagingTestUserId;
+  if(url.pathname==="/__staging/test/stars-mock-flow"){
+   if(String(env.STAGING_MOCK_STARS||"")!=="1"||!env.BOT_TOKEN)return json({error:"Staging Stars mock is disabled"},404);
+   const payload="miner:pixel-miner-1:"+id+":mock-"+crypto.randomUUID(),amount=50,charge="mock-charge-"+crypto.randomUUID();
+   await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,payload,amount).run();
+   const secret=await telegramWebhookSecret(env),apiCalls=[];
+   const mockApi=async(_env,method,args)=>{apiCalls.push({method,args});if(method!=="answerPreCheckoutQuery"&&method!=="refundStarPayment")throw new Error("Unexpected Telegram API call in mock: "+method);return true;};
+   const deliver=async(update)=>handleTelegramUpdate(new Request("https://staging.invalid/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Bot-Api-Secret-Token":secret},body:JSON.stringify(update)}),env,mockApi);
+   await deliver({pre_checkout_query:{id:"mock-precheckout-"+crypto.randomUUID(),from:{id:Number(id)},currency:"XTR",total_amount:amount,invoice_payload:payload}});
+   const preCheckoutAccepted=apiCalls.some(x=>x.method==="answerPreCheckoutQuery"&&x.args.ok===true);
+   const paymentUpdate={message:{from:{id:Number(id)},successful_payment:{currency:"XTR",total_amount:amount,invoice_payload:payload,telegram_payment_charge_id:charge}}};
+   await deliver(paymentUpdate);
+   await deliver(paymentUpdate);
+   const valid=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+   const [inventory,instances,ledger]=await Promise.all([
+    env.DB.prepare("SELECT quantity FROM inventory WHERE telegram_id=? AND miner_id='pixel-miner-1'").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) n FROM miner_instances WHERE telegram_id=? AND miner_id='pixel-miner-1'").bind(id).first(),
+    env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='purchase' AND asset='stars' AND reference='pixel-miner-1'").bind(id).first()
+   ]);
+   const invalidPayload="miner:pixel-miner-1:"+id+":invalid-"+crypto.randomUUID();
+   await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,invalidPayload,amount).run();
+   await deliver({message:{from:{id:Number(id)},successful_payment:{currency:"XTR",total_amount:amount-1,invoice_payload:invalidPayload,telegram_payment_charge_id:"mock-invalid-charge"} }});
+   const invalid=await env.DB.prepare("SELECT status FROM star_payments WHERE payload=? AND telegram_id=?").bind(invalidPayload,id).first();
+   return json({success:preCheckoutAccepted&&valid?.status==="paid"&&String(valid?.charge_id)===charge&&Number(inventory?.quantity||0)>=1&&Number(instances?.n||0)>=1&&Number(ledger?.n||0)>=1&&invalid?.status==="pending",testOnly:true,preCheckoutAccepted,paymentStatus:valid?.status||null,inventoryQuantity:Number(inventory?.quantity||0),minerInstances:Number(instances?.n||0),starsPurchaseLedgerEntries:Number(ledger?.n||0),duplicateDeliveryCount:2,invalidAmountPaymentStatus:invalid?.status||null,telegramApiCalls:apiCalls.map(x=>x.method)});
+  }
   if(url.pathname==="/__staging/test/advance-cycle"){
    let body={};try{body=await req.json()}catch{}
    const overdueHours=Math.max(4,Math.min(168,Number(body.overdueHours)||4)),overdueSeconds=Math.floor(overdueHours*3600);
@@ -613,7 +637,7 @@ export default{async fetch(req,env){
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,250,'XTR','pending')").bind(id,payload).run();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:telegramWebhookUrl(req,env),secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
-    const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}],provider_token:""});
+    const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}]});
     return json({success:true,invoiceUrl});
    }
 
@@ -629,7 +653,7 @@ export default{async fetch(req,env){
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,payload,amount).run();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:telegramWebhookUrl(req,env),secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
-    const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Покупка "+minerId,description:"Майнер будет установлен на вашу ферму после подтверждения оплаты.",payload,currency:"XTR",prices:[{label:minerId+" · Mining farm",amount}],provider_token:""});
+    const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Покупка "+minerId,description:"Майнер будет установлен на вашу ферму после подтверждения оплаты.",payload,currency:"XTR",prices:[{label:minerId+" · Mining farm",amount}]});
     return json({success:true,invoiceUrl,amount});
    }
    if(url.pathname==="/api/buy"&&req.method==="POST"){

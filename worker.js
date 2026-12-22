@@ -464,7 +464,15 @@ export default{async fetch(req,env){
    await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,invalidPayload,amount).run();
    await deliver({message:{from:{id:Number(id)},successful_payment:{currency:"XTR",total_amount:amount-1,invoice_payload:invalidPayload,telegram_payment_charge_id:"mock-invalid-charge"} }});
    const invalid=await env.DB.prepare("SELECT status FROM star_payments WHERE payload=? AND telegram_id=?").bind(invalidPayload,id).first();
-   return json({success:preCheckoutAccepted&&valid?.status==="paid"&&String(valid?.charge_id)===charge&&Number(inventory?.quantity||0)>=1&&Number(instances?.n||0)>=1&&Number(ledger?.n||0)>=1&&invalid?.status==="pending",testOnly:true,preCheckoutAccepted,paymentStatus:valid?.status||null,inventoryQuantity:Number(inventory?.quantity||0),minerInstances:Number(instances?.n||0),starsPurchaseLedgerEntries:Number(ledger?.n||0),duplicateDeliveryCount:2,invalidAmountPaymentStatus:invalid?.status||null,telegramApiCalls:apiCalls.map(x=>x.method)});
+   const refundPayload="miner:unknown-miner:"+id+":refund-"+crypto.randomUUID(),refundCharge="mock-refund-charge-"+crypto.randomUUID();
+   await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,refundPayload,amount).run();
+   const refundUpdate={message:{from:{id:Number(id)},successful_payment:{currency:"XTR",total_amount:amount,invoice_payload:refundPayload,telegram_payment_charge_id:refundCharge}}};
+   await deliver(refundUpdate);
+   await deliver(refundUpdate);
+   const refunded=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(refundPayload,id).first();
+   const refundLedger=await env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='refund' AND asset='stars' AND reference=?").bind(id,refundPayload).first();
+   const refundApiCalls=apiCalls.filter(x=>x.method==="refundStarPayment").length;
+   return json({success:preCheckoutAccepted&&valid?.status==="paid"&&String(valid?.charge_id)===charge&&Number(inventory?.quantity||0)>=1&&Number(instances?.n||0)>=1&&Number(ledger?.n||0)>=1&&invalid?.status==="pending"&&refunded?.status==="refunded"&&String(refunded?.charge_id)===refundCharge&&Number(refundLedger?.n||0)===1&&refundApiCalls===1,testOnly:true,preCheckoutAccepted,paymentStatus:valid?.status||null,inventoryQuantity:Number(inventory?.quantity||0),minerInstances:Number(instances?.n||0),starsPurchaseLedgerEntries:Number(ledger?.n||0),duplicateDeliveryCount:2,invalidAmountPaymentStatus:invalid?.status||null,unknownItemRefundStatus:refunded?.status||null,refundLedgerEntries:Number(refundLedger?.n||0),refundApiCalls,telegramApiCalls:apiCalls.map(x=>x.method)});
   }
   if(url.pathname==="/__staging/test/advance-cycle"){
    let body={};try{body=await req.json()}catch{}

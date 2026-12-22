@@ -85,3 +85,17 @@ For the first 24 hours after any approved production release, monitor:
 - Worker exceptions, D1 errors, and webhook delivery failures.
 
 No production synthetic purchases, test payments, or fake referral accounts. Use Telegram's dedicated test environment for payment tests.
+
+
+## Verified preparation update — 2026-12-22 (supersedes stale baseline above)
+
+- Current staging implementation branch head at the time of this note: `6899360ea4dfcf13a8f167b10f58807797fe93d1` (documentation-only commit after the verified code commit).
+- Verified code commit: `d2852caafb9a5174c3852ede025474a3e35d37e2`.
+- Validation run `51072883243`: success; 39 Python regression tests passed, including localization coverage.
+- Staging run `51072883249`: success; all 23 named API smoke checks passed, including both Stars refund recovery scenarios. Temporary staging test key cleanup succeeded.
+- Staging Stars tests use an injected mock Telegram API and synthetic staging accounts. They verify handler state transitions and ledger integrity, but they are **not** a live Telegram Stars charge/refund. No real Stars were spent.
+- A dedicated Telegram test bot and test account exist; a live test Stars payment has not been completed. Do not purchase real Stars solely to satisfy this gate.
+- Staging has the candidate economy catalog (7.2 / 23 / 71 / 202 / 458 Coins per hour). Production D1 still has the current catalog (3 / 18 / 65 / 200 / 450 Coins per hour). This difference is intentional and staging-only.
+- Production `main` remains at `ca18439e8cb0194029dfea54766cacf52070b7f8`; the latest production Worker deployment remains `2026-12-22T11:18:16Z`. No production Worker deployment or D1 write was performed during this work.
+- RU/EN source-level coverage is improved, but a full visual iPhone Telegram Mini App acceptance pass is still pending.
+- No merge, production migration, production deployment, or release approval is implied by these test results.

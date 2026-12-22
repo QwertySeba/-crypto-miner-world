@@ -114,6 +114,10 @@ async function refundStarPaymentOnce(env,payload,id,charge,apiCall=telegramApi){
    env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=CURRENT_TIMESTAMP,refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
   ]);
+  const persisted=await env.DB.prepare("SELECT status,charge_id,refunded_at FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+  if(persisted?.status!=="refunded"||String(persisted?.charge_id||"")!==String(charge)||!persisted?.refunded_at)throw new Error("Refund API succeeded but refund state was not durably committed; retry required");
+  const ledger=await env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='refund' AND asset='stars' AND reference=?").bind(id,payload).first();
+  if(Number(ledger?.n||0)!==1)throw new Error("Refund state committed but Stars refund ledger is not exactly-once; reconciliation required");
   return {status:"refunded",claimed:true};
  }catch(error){
   const message=String(error?.message||error);
@@ -122,6 +126,10 @@ async function refundStarPaymentOnce(env,payload,id,charge,apiCall=telegramApi){
     env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP),refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
    ]);
+   const persisted=await env.DB.prepare("SELECT status,charge_id,refunded_at FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+   if(persisted?.status!=="refunded"||String(persisted?.charge_id||"")!==String(charge)||!persisted?.refunded_at)throw new Error("Telegram confirms prior refund but local refund state was not durably committed; reconciliation required");
+   const ledger=await env.DB.prepare("SELECT COUNT(*) n FROM transactions WHERE telegram_id=? AND type='refund' AND asset='stars' AND reference=?").bind(id,payload).first();
+   if(Number(ledger?.n||0)!==1)throw new Error("Prior Telegram refund is confirmed but Stars refund ledger is not exactly-once; reconciliation required");
    return {status:"refunded",claimed:true,alreadyRefunded:true};
   }
   await env.DB.prepare("UPDATE star_payments SET refund_locked_until=NULL,refund_last_error=? WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(message.slice(0,500),payload,id,charge,leaseUntil).run();

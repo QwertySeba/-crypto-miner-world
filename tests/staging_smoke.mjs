@@ -175,8 +175,11 @@ assert.equal(starsMock.paymentStatus, "paid");
 assert.equal(starsMock.duplicateDeliveryCount, 2);
 assert.equal(starsMock.starsPurchaseLedgerEntries, 1, "Duplicate successful_payment delivery must not duplicate the Stars ledger entry");
 assert.equal(starsMock.invalidAmountPaymentStatus, "pending", "A payment with an incorrect amount must not be granted");
-assert.deepEqual(starsMock.telegramApiCalls, ["answerPreCheckoutQuery"], "Mock flow must not call Telegram refund or other live payment APIs");
-console.log("PASS isolated Stars mock E2E: pre-checkout, successful payment, duplicate delivery, invalid amount");
+assert.equal(starsMock.unknownItemRefundStatus, "refunded", "An unknown item must trigger a mock refund");
+assert.equal(starsMock.refundLedgerEntries, 1, "Refund must be recorded once");
+assert.equal(starsMock.refundApiCalls, 1, "Duplicate delivery must not issue a second refund");
+assert.deepEqual(starsMock.telegramApiCalls, ["answerPreCheckoutQuery", "refundStarPayment"], "Mock flow may call only the injected Telegram payment stubs");
+console.log("PASS isolated Stars mock E2E: pre-checkout, successful payment, duplicate delivery, invalid amount, unknown-item refund");
 
 console.log(JSON.stringify({
   status: "passed",

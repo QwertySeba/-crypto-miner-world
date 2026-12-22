@@ -158,3 +158,20 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - Retained legacy achievement/history records but renamed their visible labels neutrally; no historical rows, balances, Snapshot components, or weights were deleted or rewritten.
 - Updated the Worker-embedded `APP` to exactly match canonical `public/app.js`; the previous embedded copy was stale.
 - Added regression tests for server-authoritative shop/inventory fields.
+
+
+## Staging UI source-of-truth fix — 2026-12-22
+
+- Found that the Worker-served embedded `APP` differed from `public/app.js`; the embedded copy was stale. Replaced it with the canonical public app source in the same commit.
+- Worker API now returns `purchaseIncomePerHour`, `purchaseIncomePerCycle`, and `purchasePaybackHours` for each miner catalog item.
+- Shop UI renders those server-computed fields; inventory UI uses server-returned `incomePerHour`, `nextUpgradeCost`, and `saleRefund` without local economy fallbacks.
+- Sale confirmation now uses the server-calculated refund.
+- Removed approximate USD conversion from Stars buttons; only actual Stars amounts are displayed.
+- Corrected English inventory summary unit to Coins/h.
+- Historical achievement/event labels are neutralized for the mining-only product. Historical data, Snapshot scoring components, and weights remain untouched.
+- Commit: `d0b0306482e74df4fa60df56fee54ebb84dcc46c`.
+- Validation #110: SUCCESS; 21 Python regression tests passed.
+- Staging deploy #68: SUCCESS; all isolated smoke tests passed, including claims, progression, outbox/Snapshot, referrals, sale, and Mock Stars E2E.
+- Validation: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51054825150
+- Staging: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51054825154
+- Production remains unchanged.

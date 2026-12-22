@@ -205,6 +205,7 @@ document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click
 $("referralShare").addEventListener("click",()=>{const link=state.referrals?.inviteLink;if(!link)return notice("Ссылка ещё загружается.");const share="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent("Присоединяйся к Crypto Miner World! Развивай ферму и соревнуйся со мной.");if(tg?.openTelegramLink)tg.openTelegramLink(share);else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link).then(()=>notice("Реферальная ссылка скопирована!")).catch(()=>notice(link));else notice(link)});
 document.querySelectorAll("[data-leaderboard-type]").forEach(btn=>btn.addEventListener("click",()=>refreshLeaderboard(btn.dataset.leaderboardType)));
 
+applyLanguage();
 render();load();
 setInterval(()=>{if(state.authenticated)refreshProfile().catch(e=>notice("Не удалось обновить майнинг: "+e.message))},60000);
 setInterval(()=>{if(state.authenticated)renderMiningPanel();updateSeasonCountdown()},1000);

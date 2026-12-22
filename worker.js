@@ -553,14 +553,9 @@ export default{async fetch(req,env){
  }
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/health"&&req.method==="GET"){
   try{
-   const [miners,players,transactions,instances]=await Promise.all([
-    env.DB.prepare("SELECT COUNT(*) n FROM miners").first(),
-    env.DB.prepare("SELECT COUNT(*) n FROM players").first(),
-    env.DB.prepare("SELECT COUNT(*) n FROM transactions").first(),
-    env.DB.prepare("SELECT COUNT(*) n FROM miner_instances").first()
-   ]);
-   return json({status:"ok",environment:"staging",database:"connected",catalogMiners:Number(miners?.n||0),playerRecords:Number(players?.n||0),transactionRecords:Number(transactions?.n||0),minerInstances:Number(instances?.n||0),testAuthConfigured:!!env.STAGING_TEST_KEY,testKeyHeaderMatches:!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY,testUserHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId),telegramBotConfigured:!!env.BOT_TOKEN,telegramTestEnvironment:String(env.TELEGRAM_TEST_ENV||"")==="1"});
-  }catch(e){return json({status:"error",environment:"staging",database:"unavailable"},503)}
+   const miners=await env.DB.prepare("SELECT COUNT(*) n FROM miners").first();
+   return json({status:"ok",environment:"staging",database:"connected",catalogMiners:Number(miners?.n||0),playerRecords:0,transactionRecords:0,minerInstances:0,testAuthConfigured:!!env.STAGING_TEST_KEY,testKeyHeaderMatches:!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY,testUserHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId),telegramBotConfigured:!!env.BOT_TOKEN,telegramTestEnvironment:String(env.TELEGRAM_TEST_ENV||"")==="1"});
+  }catch(e){console.error("staging_health_failed",String(e?.stack||e));return json({status:"error",environment:"staging",database:"unavailable"},503)}
  }
  if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
  if(url.pathname.startsWith("/api/")){

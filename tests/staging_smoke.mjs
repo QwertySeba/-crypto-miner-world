@@ -28,6 +28,13 @@ async function request(path, method = "GET", body) {
   return data;
 }
 
+async function requestAllowStatus(path, method = "GET", body) {
+  const response = await fetch(new URL(path, base), { method, headers: { "Content-Type": "application/json", "X-Staging-Test-Key": key, "X-Staging-Test-User": testUserId }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60000), cache: "no-store" });
+  const raw = await response.text();
+  let data; try { data = JSON.parse(raw); } catch { throw new Error(path + ": non-JSON response " + response.status + ": " + raw.slice(0, 300)); }
+  return { status: response.status, data };
+}
+
 let health, healthError;
 for (let attempt = 0; attempt < 12; attempt++) {
   try {
@@ -213,20 +220,22 @@ assert.equal(starsMock.refundApiCalls, 1, "Duplicate delivery must not issue a s
 assert.deepEqual(starsMock.telegramApiCalls, ["answerPreCheckoutQuery", "refundStarPayment"], "Mock flow may call only the injected Telegram payment stubs");
 console.log("PASS isolated Stars mock E2E: pre-checkout, successful payment, duplicate delivery, invalid amount, unknown-item refund");
 
-const starsRecovery = await request("/__staging/test/stars-recovery-audit", "POST", {});
-assert.equal(starsRecovery.success, true, `Stars recovery after simulated interruption must pass: ${JSON.stringify(starsRecovery)}`);
-assert.equal(starsRecovery.firstWebhookStatus, 500, "First delivery must surface the simulated interruption for Telegram retry");
+const recoveryResponse = await requestAllowStatus("/__staging/test/stars-recovery-audit", "POST", {});
+assert.equal(recoveryResponse.status, 200, "Stars recovery route must complete: " + JSON.stringify(recoveryResponse.data));
+const starsRecovery = recoveryResponse.data;
+assert.equal(starsRecovery.success, true, "Stars recovery after simulated interruption must pass: " + JSON.stringify(starsRecovery));
+assert.equal(starsRecovery.firstWebhookStatus, 500);
 assert.equal(starsRecovery.interruptedPaymentStatus, "refund_pending");
 assert.equal(starsRecovery.interruptedAttempts, 1);
-assert.equal(starsRecovery.secondWebhookStatus, 200, "Retry must reconcile Telegram's already-refunded response");
-assert.equal(starsRecovery.thirdDuplicateWebhookStatus, 200, "A later duplicate must be a no-op");
+assert.equal(starsRecovery.secondWebhookStatus, 200);
+assert.equal(starsRecovery.thirdDuplicateWebhookStatus, 200);
 assert.equal(starsRecovery.finalPaymentStatus, "refunded");
 assert.equal(starsRecovery.refundAttempts, 2);
 assert.equal(starsRecovery.refundLock, null);
-assert.equal(starsRecovery.refundLedgerEntries, 1, "Interrupted refund recovery must create exactly one ledger entry");
-assert.equal(starsRecovery.refundLedgerAmount, starsRecovery.expectedRefundAmount, "Refund ledger amount must match the original Stars payment");
-assert.equal(starsRecovery.refundApiCalls, 2, "Only the initial refund and Telegram already-refunded reconciliation may call the mock API");
-assert.deepEqual(starsRecovery.telegramApiCalls, ["refundStarPayment", "refundStarPayment"], "Recovery route must use only injected Telegram refund stubs");
+assert.equal(starsRecovery.refundLedgerEntries, 1);
+assert.equal(starsRecovery.refundLedgerAmount, starsRecovery.expectedRefundAmount);
+assert.equal(starsRecovery.refundApiCalls, 2);
+assert.deepEqual(starsRecovery.telegramApiCalls, ["refundStarPayment", "refundStarPayment"]);
 console.log("PASS Stars refund recovery after simulated interruption and exact ledger reconciliation");
 
 console.log(JSON.stringify({

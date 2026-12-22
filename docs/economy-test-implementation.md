@@ -196,5 +196,7 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - The test verifies that the first failed attempt releases the 90-second lease and records the error, a repeated webhook retries the refund, and a third duplicate delivery is a no-op.
 - The test checks the final payment status, cleared lease/error, two API attempts, and exactly one refund transaction for the exact Stars amount.
 - Implementation commit: `c4233a0926f6619752749f3bc6d6b2330585fc2e`.
-- Validation and staging workflows are expected to run on this commit; do not mark this test passed until their logs confirm it.
-- This test uses an injected mock API and synthetic staging identity only. It does not call Telegram's live payment API or charge real Stars.
+- Validation workflow run #148: SUCCESS; Worker/Mini App syntax checks and all 32 Python economy/concurrency regression tests passed: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51071559999
+- Staging deploy workflow #99: SUCCESS on commit `c4233a0926f6619752749f3bc6d6b2330585fc2e`; full staging smoke suite passed, including transient refund failure, lease release, retry, duplicate no-op, and exact-once refund ledger: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51071560270
+- The same run also passed miner/base progression, active-cycle preservation, manual and Auto-claim idempotency, Snapshot/outbox, miner sale, referral qualification, Stars mock pre-checkout/payment/duplicate/invalid-amount/refund, and simulated interruption recovery.
+- This test uses an injected mock API and synthetic staging identity only. It does not call Telegram's live payment API or charge real Stars. The ephemeral `STAGING_TEST_KEY` was removed successfully; only the separately configured staging `BOT_TOKEN` secret remains.

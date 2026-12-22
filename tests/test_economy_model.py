@@ -92,6 +92,18 @@ class EconomyModelTests(unittest.TestCase):
         self.assertIn('days @ 16h/day', APP)
         self.assertNotIn('paybackHours/24', APP)
 
+    def test_shop_uses_server_returned_purchase_economics(self):
+        self.assertIn("purchaseIncomePerHour", WORKER)
+        self.assertIn("purchaseIncomePerCycle", WORKER)
+        self.assertIn("purchasePaybackHours", WORKER)
+        self.assertIn("Number(m.purchaseIncomePerHour||0)", APP)
+        self.assertNotIn("Number(m.income_per_hour??Number(m.power)*0.30)", APP)
+
+    def test_inventory_uses_server_authoritative_refund_and_upgrade_values(self):
+        self.assertIn("Number(x.saleRefund||0)", APP)
+        self.assertIn("Number(x.nextUpgradeCost||0)", APP)
+        self.assertNotIn("Math.floor(Number(m.price)*0.30)", APP)
+
     def test_inventory_displays_server_farm_hourly_and_cycle_income(self):
         self.assertIn('id="inventoryRate"', (ROOT / "public" / "index.html").read_text())
         self.assertIn('id="inventoryCycleIncome"', (ROOT / "public" / "index.html").read_text())

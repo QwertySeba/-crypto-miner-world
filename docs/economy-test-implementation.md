@@ -147,3 +147,14 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - Staging deploy #66: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51052509278
 - Validation #106: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51052516517
 - Manual visual review on iPhone using the dedicated Telegram test account remains open. Do not treat automated DOM/source checks as visual acceptance.
+
+
+## Frontend source-of-truth and legacy-label audit — 2026-12-22
+
+- Shop cards now render purchase income/hour, income/4-hour cycle, and payback from fields computed by the Worker API. Removed the duplicated frontend formula.
+- Inventory cards now rely on server-returned income, next upgrade cost, and sale refund; sale confirmation uses the exact server refund.
+- Removed the approximate USD conversion from Telegram Stars purchase buttons; the UI now displays the actual Stars amount only.
+- Fixed English localization of total farm income (Coins/h).
+- Retained legacy achievement/history records but renamed their visible labels neutrally; no historical rows, balances, Snapshot components, or weights were deleted or rewritten.
+- Updated the Worker-embedded `APP` to exactly match canonical `public/app.js`; the previous embedded copy was stale.
+- Added regression tests for server-authoritative shop/inventory fields.

@@ -97,5 +97,12 @@ No production synthetic purchases, test payments, or fake referral accounts. Use
 - A dedicated Telegram test bot and test account exist; a live test Stars payment has not been completed. Do not purchase real Stars solely to satisfy this gate.
 - Staging has the candidate economy catalog (7.2 / 23 / 71 / 202 / 458 Coins per hour). Production D1 still has the current catalog (3 / 18 / 65 / 200 / 450 Coins per hour). This difference is intentional and staging-only.
 - Production `main` remains at `ca18439e8cb0194029dfea54766cacf52070b7f8`; the latest production Worker deployment remains `2026-12-22T11:18:16Z`. No production Worker deployment or D1 write was performed during this work.
-- RU/EN source-level coverage is improved, but a full visual iPhone Telegram Mini App acceptance pass is still pending.
+- User confirmed the iPhone Telegram Mini App visual acceptance on 2026-12-22: RU/EN switching and the main screens displayed without errors. This does not certify a live Telegram Stars charge/refund; invoice/payment testing remains uncompleted.
 - No merge, production migration, production deployment, or release approval is implied by these test results.
+
+
+## Additional release hardening observations — 2026-12-22
+
+- GitHub reports branch protection disabled for both `main` and `economy-test-implementation`. Before production rollout, enable appropriate protection for `main` (at minimum required CI checks and restrictions on direct pushes) and verify the resulting rules. No repository protection settings were changed during this audit.
+- GitHub currently reports no open pull request for this staging work. The staging branch is divergent from `main` and includes test-only artifacts, including `migrations/0003_economy_test.sql`; do not merge the branch wholesale. A production release must be assembled from a separately reviewed, minimal set of production-safe changes and migrations.
+- The user-confirmed visual pass covers RU/EN and primary screens only. It does not substitute for the dedicated Telegram Test Server Stars payment flow or the separate approval of the candidate economy and inflation policy.

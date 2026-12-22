@@ -483,6 +483,28 @@ export default{async fetch(req,env){
    const refundApiCalls=apiCalls.filter(x=>x.method==="refundStarPayment").length;
    return json({success:preCheckoutAccepted&&valid?.status==="paid"&&String(valid?.charge_id)===charge&&Number(inventory?.quantity||0)>=1&&Number(instances?.n||0)>=1&&Number(ledger?.n||0)>=1&&invalid?.status==="pending"&&refunded?.status==="refunded"&&String(refunded?.charge_id)===refundCharge&&Number(refundLedger?.n||0)===1&&refundApiCalls===1,testOnly:true,preCheckoutAccepted,paymentStatus:valid?.status||null,inventoryQuantity:Number(inventory?.quantity||0),minerInstances:Number(instances?.n||0),starsPurchaseLedgerEntries:Number(ledger?.n||0),duplicateDeliveryCount:2,invalidAmountPaymentStatus:invalid?.status||null,unknownItemRefundStatus:refunded?.status||null,refundLedgerEntries:Number(refundLedger?.n||0),refundApiCalls,telegramApiCalls:apiCalls.map(x=>x.method)});
   }
+  if(url.pathname==="/__staging/test/stars-transient-refund-retry-audit"){
+   if(String(env.STAGING_MOCK_STARS||"")!=="1"||!env.BOT_TOKEN)return json({error:"Staging Stars mock is disabled"},404);
+   const payload="miner:unknown-transient-item:"+id+":retry-"+crypto.randomUUID(),amount=41,charge="mock-transient-refund-charge-"+crypto.randomUUID();
+   await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,payload,amount).run();
+   const secret=await telegramWebhookSecret(env),apiCalls=[];
+   const mockApi=async(_env,method,args)=>{
+    apiCalls.push(method);
+    if(method!=="refundStarPayment")throw new Error("Unexpected Telegram API call in transient refund mock: "+method);
+    if(apiCalls.length===1)throw new Error("SIMULATED_TRANSIENT_TELEGRAM_REFUND_FAILURE");
+    return true;
+   };
+   const update={message:{from:{id:Number(id)},successful_payment:{currency:"XTR",total_amount:amount,invoice_payload:payload,telegram_payment_charge_id:charge}}};
+   const deliver=()=>handleTelegramUpdate(new Request("https://staging.invalid/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Bot-Api-Secret-Token":secret},body:JSON.stringify(update)}),env,mockApi);
+   const first=await deliver(),firstStatus=first.status;
+   const afterFailure=await env.DB.prepare("SELECT status,refund_attempts,refund_locked_until,refund_last_error FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+   const second=await deliver(),secondStatus=second.status;
+   const third=await deliver();
+   const payment=await env.DB.prepare("SELECT status,charge_id,amount,refund_attempts,refund_locked_until,refund_last_error,refunded_at FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+   const ledger=await env.DB.prepare("SELECT COUNT(*) n,COALESCE(SUM(amount),0) amount FROM transactions WHERE telegram_id=? AND type='refund' AND asset='stars' AND reference=?").bind(id,payload).first();
+   const success=firstStatus===500&&afterFailure?.status==="refund_pending"&&Number(afterFailure?.refund_attempts)===1&&afterFailure?.refund_locked_until==null&&String(afterFailure?.refund_last_error||"").includes("SIMULATED_TRANSIENT_TELEGRAM_REFUND_FAILURE")&&secondStatus===200&&third.status===200&&payment?.status==="refunded"&&String(payment?.charge_id)===charge&&Number(payment?.refund_attempts)===2&&payment?.refund_locked_until==null&&payment?.refund_last_error==null&&!!payment?.refunded_at&&Number(ledger?.n)===1&&Number(ledger?.amount)===amount&&apiCalls.length===2;
+   return json({success,testOnly:true,firstWebhookStatus:firstStatus,failedPaymentStatus:afterFailure?.status||null,failedAttempts:Number(afterFailure?.refund_attempts||0),leaseReleased:afterFailure?.refund_locked_until==null,transientErrorRecorded:String(afterFailure?.refund_last_error||"").includes("SIMULATED_TRANSIENT_TELEGRAM_REFUND_FAILURE"),secondWebhookStatus:secondStatus,thirdDuplicateWebhookStatus:third.status,finalPaymentStatus:payment?.status||null,refundAttempts:Number(payment?.refund_attempts||0),refundLock:payment?.refund_locked_until??null,finalError:payment?.refund_last_error??null,refundLedgerEntries:Number(ledger?.n||0),refundLedgerAmount:Number(ledger?.amount||0),expectedRefundAmount:amount,refundApiCalls:apiCalls.length,telegramApiCalls:apiCalls});
+  }
   if(url.pathname==="/__staging/test/stars-recovery-audit"){
    if(String(env.STAGING_MOCK_STARS||"")!=="1"||!env.BOT_TOKEN)return json({error:"Staging Stars mock is disabled"},404);
    const payload="miner:unknown-recovery-item:"+id+":recovery-"+crypto.randomUUID(),amount=73,charge="mock-recovery-charge-"+crypto.randomUUID();

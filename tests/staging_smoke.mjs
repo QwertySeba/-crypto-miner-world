@@ -238,11 +238,33 @@ assert.equal(starsRecovery.refundApiCalls, 2);
 assert.deepEqual(starsRecovery.telegramApiCalls, ["refundStarPayment", "refundStarPayment"]);
 console.log("PASS Stars refund recovery after simulated interruption and exact ledger reconciliation");
 
+const transientRetryResponse = await requestAllowStatus("/__staging/test/stars-transient-refund-retry-audit", "POST", {});
+assert.equal(transientRetryResponse.status, 200, "Stars transient refund retry route must complete: " + JSON.stringify(transientRetryResponse.data));
+const transientRetry = transientRetryResponse.data;
+assert.equal(transientRetry.success, true, "Stars transient refund failure/retry must pass: " + JSON.stringify(transientRetry));
+assert.equal(transientRetry.firstWebhookStatus, 500);
+assert.equal(transientRetry.failedPaymentStatus, "refund_pending");
+assert.equal(transientRetry.failedAttempts, 1);
+assert.equal(transientRetry.leaseReleased, true);
+assert.equal(transientRetry.transientErrorRecorded, true);
+assert.equal(transientRetry.secondWebhookStatus, 200);
+assert.equal(transientRetry.thirdDuplicateWebhookStatus, 200);
+assert.equal(transientRetry.finalPaymentStatus, "refunded");
+assert.equal(transientRetry.refundAttempts, 2);
+assert.equal(transientRetry.refundLock, null);
+assert.equal(transientRetry.finalError, null);
+assert.equal(transientRetry.refundLedgerEntries, 1);
+assert.equal(transientRetry.refundLedgerAmount, transientRetry.expectedRefundAmount);
+assert.equal(transientRetry.refundApiCalls, 2);
+assert.deepEqual(transientRetry.telegramApiCalls, ["refundStarPayment", "refundStarPayment"]);
+console.log("PASS Stars transient refund failure releases lease, retries once and preserves exact ledger");
+
+
 console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade progression L1-L5", "base upgrade progression L1-L5", "server income and payback fields", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards", "Stars refund recovery after interruption", "Stars refund ledger exact-once integrity"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade progression L1-L5", "base upgrade progression L1-L5", "server income and payback fields", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards", "Stars refund recovery after interruption", "transient Stars refund failure and retry", "Stars refund ledger exact-once integrity"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

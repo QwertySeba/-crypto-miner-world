@@ -1,0 +1,27 @@
+name: Production Release Candidate Validation
+
+on:
+  push:
+    branches: [release-candidate-mining-only]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Worker JavaScript
+        run: node --check worker.js
+      - name: Validate Mini App JavaScript
+        run: node --check public/app.js
+      - name: Run regression and Stars refund migration tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v

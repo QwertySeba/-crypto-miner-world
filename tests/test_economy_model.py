@@ -184,3 +184,21 @@ class LocalizationStartupTests(unittest.TestCase):
         for element_id in ("autoClaimFootnote", "profileSubtitle", "snapshotCurrentScoreLabel", "snapshotBestScoreLabel"):
             self.assertIn(f'id="{element_id}"', html)
             self.assertIn(element_id, APP)
+
+class DynamicLocalizationTests(unittest.TestCase):
+    def test_referral_token_heading_has_english_translation(self):
+        self.assertIn('"ТОКЕНЫ ЗА РЕФЕРАЛЬНЫЙ ВКЛАД":"TOKENS FOR REFERRAL CONTRIBUTION"', APP)
+    def test_referral_rows_use_language_aware_total_and_active_labels(self):
+        self.assertIn('currentLanguage==="en"?" total":" всего"', APP)
+        self.assertIn('currentLanguage==="en"?" active":" активных"', APP)
+    def test_referral_description_is_language_aware(self):
+        self.assertIn('An active referral is an invited player', APP)
+        self.assertIn('Each account is credited to one referrer only.', APP)
+    def test_weekly_and_season_rank_lines_are_language_aware(self):
+        self.assertIn('Your rank: #', APP)
+        self.assertIn('XP this week', APP)
+        self.assertIn('season XP', APP)
+    def test_language_switch_refreshes_dynamic_leaderboards_and_referrals(self):
+        self.assertIn('if(state.leaderboard)refreshLeaderboard', APP)
+        self.assertIn('if(state.referrals)refreshReferrals', APP)
+        self.assertIn('if(state.season)refreshSeason', APP)

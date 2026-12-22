@@ -168,6 +168,16 @@ assert.equal(referral.rewards.some((reward) => reward.beneficiaryId === referral
 assert.equal(referral.snapshotEvents.length, 2, "Qualified referral Snapshot events must be projected for inviter and invitee");
 console.log("PASS direct/second-level referral history and fixed 500-token qualification rules");
 
+const starsMock = await request("/__staging/test/stars-mock-flow", "POST", {});
+assert.equal(starsMock.success, true, `Mock Stars payment flow must pass: ${JSON.stringify(starsMock)}`);
+assert.equal(starsMock.preCheckoutAccepted, true);
+assert.equal(starsMock.paymentStatus, "paid");
+assert.equal(starsMock.duplicateDeliveryCount, 2);
+assert.equal(starsMock.starsPurchaseLedgerEntries, 1, "Duplicate successful_payment delivery must not duplicate the Stars ledger entry");
+assert.equal(starsMock.invalidAmountPaymentStatus, "pending", "A payment with an incorrect amount must not be granted");
+assert.deepEqual(starsMock.telegramApiCalls, ["answerPreCheckoutQuery"], "Mock flow must not call Telegram refund or other live payment APIs");
+console.log("PASS isolated Stars mock E2E: pre-checkout, successful payment, duplicate delivery, invalid amount");
+
 console.log(JSON.stringify({
   status: "passed",
   environment: "staging",

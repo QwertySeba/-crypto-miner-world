@@ -85,6 +85,33 @@ async function drainBotNotificationOutbox(env){
 async function telegramWebhookSecret(env){
  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.BOT_TOKEN))));
 }
+async function refundStarPaymentOnce(env,payload,id,charge){
+ const now=Math.floor(Date.now()/1000),leaseUntil=now+90;
+ const claim=await env.DB.prepare("UPDATE star_payments SET status='refund_pending',charge_id=?,refund_attempts=refund_attempts+1,refund_locked_until=?,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND (status='pending' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))").bind(charge,leaseUntil,payload,id,now).run();
+ if(!claim.meta?.changes){
+  const state=await env.DB.prepare("SELECT status,refund_locked_until FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+  return {status:state?.status||"missing",lockedUntil:Number(state?.refund_locked_until||0),claimed:false};
+ }
+ try{
+  await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});
+  await env.DB.batch([
+   env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=CURRENT_TIMESTAMP,refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
+  ]);
+  return {status:"refunded",claimed:true};
+ }catch(error){
+  const message=String(error?.message||error);
+  if(message.includes("CHARGE_ALREADY_REFUNDED")){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP),refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
+   ]);
+   return {status:"refunded",claimed:true,alreadyRefunded:true};
+  }
+  await env.DB.prepare("UPDATE star_payments SET refund_locked_until=NULL,refund_last_error=? WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(message.slice(0,500),payload,id,charge,leaseUntil).run();
+  throw error;
+ }
+}
 async function handleTelegramUpdate(req,env){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
@@ -101,7 +128,12 @@ async function handleTelegramUpdate(req,env){
   const payload=String(sp.invoice_payload||""),id=String(msg.from?.id||""),charge=String(sp.telegram_payment_charge_id||"");
   if(sp.currency!=="XTR"||!id||!charge)return json({ok:true});
   const payment=await env.DB.prepare("SELECT id,telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
-  if(!payment||payment.status!=="pending"||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
+  if(!payment||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
+  if(payment.status==="refund_pending"&&payload.startsWith("miner:")){
+   try{const retry=await refundStarPaymentOnce(env,payload,id,charge);return retry.status==="refunded"?json({ok:true}):json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500)}
+   catch(error){console.error("miner_stars_refund_retry_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Повтор возврата Stars не завершён."},500)}
+  }
+  if(payment.status!=="pending")return json({ok:true});
   if(payload.startsWith("autoclaim:")){
    // Payment confirmation and lifetime entitlement must commit together.
    const activated=await env.DB.batch([
@@ -117,7 +149,10 @@ async function handleTelegramUpdate(req,env){
   }
   if(payload.startsWith("miner:")){
    const minerId=payload.split(":")[1],miner=await env.DB.prepare("SELECT id,max_per_player FROM miners WHERE id=?").bind(minerId).first();
-   if(!miner)return json({ok:true});
+   if(!miner){
+    try{const refund=await refundStarPaymentOnce(env,payload,id,charge);return refund.status==="refunded"?json({ok:true}):json({error:"Возврат Stars ожидает повторной обработки."},500)}
+    catch(error){console.error("miner_stars_unknown_item_refund_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Не удалось вернуть Stars за неизвестный товар."},500)}
+   }
    // Settle the old farm rate before the new miner becomes active.
    await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
    await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
@@ -135,10 +170,10 @@ async function handleTelegramUpdate(req,env){
     const latestPayment=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
     if(latestPayment?.status==="paid"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
     if(latestPayment?.status==="refunded"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
-    // The payment succeeded but capacity may have changed while the invoice was open.
+    // Claim a short lease before calling Telegram so duplicate webhook deliveries cannot issue parallel refunds.
     try{
-     await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});
-     await env.DB.prepare("UPDATE star_payments SET status='refunded',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
+     const refund=await refundStarPaymentOnce(env,payload,id,charge);
+     if(refund.status!=="refunded")return json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500);
     }catch(e){
      console.error("miner_stars_refund_failed",JSON.stringify({payload,error:String(e?.message||e)}));
      return json({error:"Не удалось вернуть Stars. Ожидается повторная обработка платежа."},500);

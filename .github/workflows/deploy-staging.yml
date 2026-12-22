@@ -54,7 +54,7 @@ jobs:
           npx wrangler secret delete STAGING_TEST_KEY --config wrangler.staging.toml || true
           printf '%s\n' "$TEST_KEY" | npx wrangler secret put STAGING_TEST_KEY --config wrangler.staging.toml
           STAGING_TEST_KEY="$TEST_KEY" \
-          STAGING_TEST_USER_ID="9${GITHUB_RUN_ID}" \
+          STAGING_TEST_USER_ID="9${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}" \
           STAGING_BASE_URL="https://crypto-miner-world-staging.muradguseinov500.workers.dev" \
           node tests/staging_smoke.mjs
         env:

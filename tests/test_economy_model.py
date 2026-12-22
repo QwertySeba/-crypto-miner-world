@@ -202,3 +202,24 @@ class DynamicLocalizationTests(unittest.TestCase):
         self.assertIn('if(state.leaderboard)refreshLeaderboard', APP)
         self.assertIn('if(state.referrals)refreshReferrals', APP)
         self.assertIn('if(state.season)refreshSeason', APP)
+
+
+class LocalizationCoverageTests(unittest.TestCase):
+    def test_snapshot_analytics_and_historical_labels_have_english_translations(self):
+        required = ["Исторические события", "Категории событий", "Исторический вклад прежней версии", "Покупки за Stars", "Улучшения майнеров", "Продажи майнеров", "Прямые рефералы", "Квалифицированные рефералы", "История событий пока пуста.", "Дата Snapshot и формула распределения пока не объявлены"]
+        for phrase in required:
+            self.assertIn(f'"{phrase}":', APP, f"Missing English translation: {phrase}")
+
+    def test_mining_and_base_status_labels_have_english_translations(self):
+        required = ["ГОТОВО К СБОРУ", "4-часовой цикл завершён. Заберите Coins.", "Цикл майнинга · 4 часа", "АВТОСБОР АКТИВЕН · НАВСЕГДА", "РАЗВИТИЕ БАЗЫ", "УРОВЕНЬ БАЗЫ ", "Окупаемость улучшения базы: "]
+        for phrase in required:
+            self.assertIn(f'"{phrase}":', APP, f"Missing English translation: {phrase}")
+
+    def test_sponsor_admin_labels_have_english_translations(self):
+        required = ["Создавай задания и проверяй заявки игроков. Публикация активирует задание сразу.", "Лимит участников (обязательно для публикации, максимум 1000)", "Без спонсора", "Заявка одобрена", "Заявка отклонена", "Задание удалено"]
+        for phrase in required:
+            self.assertIn(f'"{phrase}":', APP, f"Missing English translation: {phrase}")
+
+    def test_legacy_achievement_labels_are_not_mistranslated_into_russian(self):
+        self.assertIn('"Аркадный пилот":"Arcade Pilot (legacy achievement)"', APP)
+        self.assertIn('"Первый шаг проекта":"First project step"', APP)

@@ -175,3 +175,15 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - Validation: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51054825150
 - Staging: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51054825154
 - Production remains unchanged.
+
+
+## Mining-only UI wording cleanup — 2026-12-22
+
+- Removed the last active Stars-payment prompt that referred to opening a game; it now says to open the Telegram Mini App.
+- Renamed the remaining historical `game_session` display labels to neutral historical-progress wording. Underlying historical records and Snapshot accounting remain unchanged.
+- Worker-embedded APP and `public/app.js` remain synchronized.
+- Added regression test `test_active_ui_has_no_gameplay_prompts_or_labels`.
+- Validation #112: SUCCESS; 22 regression tests passed.
+- Staging deploy #69: SUCCESS; full isolated smoke suite passed.
+- Validation: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51055626702
+- Staging: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51055626769

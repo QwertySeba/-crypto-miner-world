@@ -223,3 +223,20 @@ class LocalizationCoverageTests(unittest.TestCase):
     def test_legacy_achievement_labels_are_not_mistranslated_into_russian(self):
         self.assertIn('"Аркадный пилот":"Arcade Pilot (legacy achievement)"', APP)
         self.assertIn('"Первый шаг проекта":"First project step"', APP)
+
+
+class LocalizationFallbackCoverageTests(unittest.TestCase):
+    def test_leaderboard_and_referral_empty_states_are_translated(self):
+        required = ["Загружаем рейтинг…", "Пока нет участников рейтинга.", "Загружаем рейтинг рефоводов…", "Пока нет активных рефералов. Поделись своей ссылкой!", "Загружаем сезонный рейтинг…"]
+        for phrase in required:
+            self.assertIn(f'"{phrase}":', APP)
+
+    def test_server_error_and_mining_labels_are_translated(self):
+        required = ["Тайм-аут: сервер не ответил за 15 секунд. Проверьте подключение и повторите.", "Сетевая ошибка: ", "Ошибка сервера", "МАКС. УРОВЕНЬ", " Coins/ч", " ч. майнинга"]
+        for phrase in required:
+            self.assertIn(f'"{phrase}":', APP)
+
+    def test_sponsor_admin_empty_and_delete_states_are_translated(self):
+        required = ["УДАЛИТЬ ЗАДАНИЕ", "Игрок ID ", "Не удалось загрузить админ-панель: ", "Загружаем журнал…"]
+        for phrase in required:
+            self.assertIn(f'"{phrase}":', APP)

@@ -17,6 +17,8 @@ Date: 2026-12-22
 - Unknown miner-item payment refunds use the same guarded refund path.
 - Additive migration `0003_star_refund_state.sql` adds refund attempt/lease/error/timestamp fields and a partial index. It does not update or delete existing payment/user rows.
 - A focused regression test verifies the migration preserves an existing payment row and that refund retry guards are present in the Worker.
+- RU/EN interface localization and the mining income/payback presentation are transferred from staging into the release candidate UI.
+- Worker profile response now exposes per-miner hourly income, four-hour income, upgrade payback, purchase payback, and base-upgrade payback using the **existing production economy**: base multipliers 1.00/1.10/1.25/1.45/1.70, +1.5 Coins/hour per miner upgrade level, existing upgrade costs, and 25% miner sale refund. No candidate economy prices or multipliers are included.
 - A validation-only GitHub Actions workflow runs JavaScript syntax checks and Python regression tests. It does not deploy.
 
 ## Explicitly excluded
@@ -37,4 +39,4 @@ Date: 2026-12-22
 
 ## Important scope note
 
-The user visually accepted the staging Mini App RU/EN experience on iPhone. Those broader UI/localization changes are not included in this minimal refund-safety candidate yet; they require a separate reviewed change set that excludes the test economy and staging-only code. This branch is not a complete release of every staging change.
+The user visually accepted the staging Mini App RU/EN experience on iPhone. The candidate now carries the reviewed RU/EN UI and income/payback display while preserving production economy values. This branch is still not a complete release of every staging change; full production rollout remains subject to review and explicit approval.

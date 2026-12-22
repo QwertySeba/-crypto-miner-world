@@ -29,5 +29,25 @@ class StarsRefundReleaseTests(unittest.TestCase):
         index = db.execute("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_star_payments_refund_pending'").fetchone()
         self.assertIsNotNone(index)
 
+
+    def test_income_display_uses_existing_production_economy(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("incomePerHour", worker)
+        self.assertIn("purchaseIncomePerHour", worker)
+        self.assertIn("purchasePaybackHours", worker)
+        self.assertIn("saleRefund:Math.floor(price*0.25)", worker)
+        self.assertIn("Number(x.upgrade_level||0)*1.5", worker)
+        self.assertIn("2:1.10,3:1.25,4:1.45,5:1.70", worker)
+        self.assertIn("Доход за час:", app)
+        self.assertIn("Окупаемость:", app)
+        self.assertIn('id="inventoryRate"', html)
+        self.assertIn('id="inventoryCycleIncome"', html)
+        self.assertNotIn("farm income +12%", app)
+        self.assertNotIn("farm income +28%", app)
+        self.assertNotIn("farm income +48%", app)
+        self.assertNotIn("farm income +75%", app)
+
 if __name__ == "__main__":
     unittest.main()

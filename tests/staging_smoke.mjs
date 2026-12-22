@@ -84,6 +84,38 @@ assert.equal(Number(profile.base.nextCost), 1000, "L2 to L3 base upgrade should 
 pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
 instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
 assert.ok(Math.abs(Number(instance.incomePerHour) - 8.70912) < 0.00001, "L1 Pixel income with L2 base should include both multipliers");
+assert.equal(Number(instance.nextUpgradeCost), 100, "L2 Pixel upgrade must cost 15% of base price");
+assert.equal(Number(instance.saleRefund), 150, "Server must return the 30% sale refund");
+assert.ok(Number(instance.upgradePaybackHours) > 0, "Server must expose miner upgrade payback");
+
+for (const [level, expectedCost] of [[2,100],[3,125],[4,150]]) {
+  profile = await request("/api/miner/upgrade", "POST", { instance_id: instanceId });
+  pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
+  instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
+  assert.equal(Number(instance.upgrade_level), level);
+  assert.equal(Number(instance.nextUpgradeCost), level === 5 ? 0 : expectedCost);
+}
+assert.equal(Number(instance.upgrade_level), 4, "Miner must reach L4 before final upgrade");
+profile = await request("/api/miner/upgrade", "POST", { instance_id: instanceId });
+pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
+instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
+assert.equal(Number(instance.upgrade_level), 5, "Miner must reach L5");
+assert.equal(Number(instance.nextUpgradeCost), 0, "L5 miner must have no next upgrade cost");
+assert.ok(Math.abs(Number(instance.incomePerHour) - (7.2 * Math.pow(1.08,5) * 1.12)) < 0.00001, "L5 miner income must include the +8% per-level and L2 base multipliers");
+
+for (const [level, expectedCost] of [[3,2000],[4,4000]]) {
+  profile = await request("/api/base/upgrade", "POST", {});
+  assert.equal(Number(profile.base.level), level);
+  assert.equal(Number(profile.base.nextCost), expectedCost, "Dynamic base upgrade cost must respect the configured minimum");
+}
+profile = await request("/api/base/upgrade", "POST", {});
+assert.equal(Number(profile.base.level), 5, "Base must reach maximum level");
+assert.equal(Number(profile.base.incomeMultiplier), 1.75);
+assert.equal(Number(profile.base.nextCost), 0, "Maximum base must have no next upgrade cost");
+pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
+instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
+assert.ok(Math.abs(Number(instance.incomePerHour) - (7.2 * Math.pow(1.08,5) * 1.75)) < 0.00001, "L5 miner on L5 base must use the final combined income multiplier");
+assert.ok(Number(profile.base.upgradePaybackHours) >= 0, "Base response must expose an upgrade payback estimate");
 
 const snapshot = await request("/__staging/test/snapshot-cycle", "POST", {});
 console.log("PASS active-cycle rate snapshot");
@@ -185,7 +217,7 @@ console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade", "base upgrade", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade progression L1-L5", "base upgrade progression L1-L5", "server income and payback fields", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

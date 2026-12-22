@@ -133,3 +133,17 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - Workflow run #63: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51051443803
 - Workflow run #101: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51051443875
 - No production Worker/D1 deployment, migration, or user-balance modification was performed.
+
+
+## Inventory income summary UI — 2026-12-22
+
+- Added total farm income per hour and expected income per four-hour cycle to the inventory summary.
+- Values are rendered from the server-provided `state.ratePerHour`; the frontend does not recalculate the authoritative farm rate.
+- Updated both the embedded Worker HTML and `public/index.html` so the served UI and repository source remain aligned.
+- RU/EN labels added for both values.
+- Added regression test `test_inventory_displays_server_farm_hourly_and_cycle_income`.
+- Latest UI/economy validation #106: SUCCESS, 18 Python tests passed.
+- Latest staging deploy #66: SUCCESS; full isolated smoke suite passed, including upgrade/base progression, income/payback fields, claims, Snapshot/outbox, referrals, sale refund, and Mock Stars E2E.
+- Staging deploy #66: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51052509278
+- Validation #106: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51052516517
+- Manual visual review on iPhone using the dedicated Telegram test account remains open. Do not treat automated DOM/source checks as visual acceptance.

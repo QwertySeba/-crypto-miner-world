@@ -173,7 +173,7 @@ if __name__ == "__main__":
 
 class LocalizationStartupTests(unittest.TestCase):
     def test_saved_language_is_applied_on_initial_page_load(self):
-        startup = APP.rfind("applyLanguage();\\nrender();load();")
+        startup = APP.rfind("applyLanguage();\nrender();load();")
         self.assertGreaterEqual(startup, 0, "applyLanguage must run before initial render/load")
 
     def test_profile_and_auto_claim_static_labels_have_language_targets(self):

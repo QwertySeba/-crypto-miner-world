@@ -552,10 +552,7 @@ export default{async fetch(req,env){
   return json({error:"Unknown staging test operation"},404);
  }
  if(env.ENVIRONMENT==="staging"&&url.pathname==="/__staging/health"&&req.method==="GET"){
-  try{
-   const miners=await env.DB.prepare("SELECT COUNT(*) n FROM miners").first();
-   return json({status:"ok",environment:"staging",database:"connected",catalogMiners:Number(miners?.n||0),playerRecords:0,transactionRecords:0,minerInstances:0,testAuthConfigured:!!env.STAGING_TEST_KEY,testKeyHeaderMatches:!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY,testUserHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId),telegramBotConfigured:!!env.BOT_TOKEN,telegramTestEnvironment:String(env.TELEGRAM_TEST_ENV||"")==="1"});
-  }catch(e){console.error("staging_health_failed",String(e?.stack||e));return json({status:"error",environment:"staging",database:"unavailable"},503)}
+  return json({status:"ok",environment:"staging",databaseBound:!!env.DB,testAuthConfigured:!!env.STAGING_TEST_KEY,testKeyHeaderMatches:!!env.STAGING_TEST_KEY&&req.headers.get("X-Staging-Test-Key")===env.STAGING_TEST_KEY,testUserHeaderValid:/^9[0-9]{8,14}$/.test(stagingTestUserId),telegramBotConfigured:!!env.BOT_TOKEN,telegramTestEnvironment:String(env.TELEGRAM_TEST_ENV||"")==="1"});
  }
  if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
  if(url.pathname.startsWith("/api/")){

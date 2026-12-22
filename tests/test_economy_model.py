@@ -92,6 +92,11 @@ class EconomyModelTests(unittest.TestCase):
         self.assertIn('days @ 16h/day', APP)
         self.assertNotIn('paybackHours/24', APP)
 
+    def test_active_ui_has_no_gameplay_prompts_or_labels(self):
+        self.assertNotIn("Открой игру", APP)
+        self.assertNotIn('game_session:"Game completed"', APP)
+        self.assertNotIn('game_session:"Завершена игра"', APP)
+
     def test_shop_uses_server_returned_purchase_economics(self):
         self.assertIn("purchaseIncomePerHour", WORKER)
         self.assertIn("purchaseIncomePerCycle", WORKER)

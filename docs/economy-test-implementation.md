@@ -200,3 +200,15 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - Staging deploy workflow #99: SUCCESS on commit `c4233a0926f6619752749f3bc6d6b2330585fc2e`; full staging smoke suite passed, including transient refund failure, lease release, retry, duplicate no-op, and exact-once refund ledger: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51071560270
 - The same run also passed miner/base progression, active-cycle preservation, manual and Auto-claim idempotency, Snapshot/outbox, miner sale, referral qualification, Stars mock pre-checkout/payment/duplicate/invalid-amount/refund, and simulated interruption recovery.
 - This test uses an injected mock API and synthetic staging identity only. It does not call Telegram's live payment API or charge real Stars. The ephemeral `STAGING_TEST_KEY` was removed successfully; only the separately configured staging `BOT_TOKEN` secret remains.
+
+
+## RU/EN localization audit and staging verification — 2026-12-22
+
+- Expanded English coverage for Snapshot analytics, historical contribution labels, mining/base status, payback labels, leaderboard/referral empty states, server errors, and sponsor-admin controls.
+- Corrected legacy achievement title localization; historical records remain informational and no game mechanics were reintroduced.
+- Added regression coverage for the newly translated UI states.
+- Validation run: `51072883243` — success; 39 Python regression tests passed.
+- Staging run: `51072883249` — success; all staging smoke scenarios passed, including transient Stars refund retry and recovery after simulated interruption.
+- The staging run deployed only the isolated staging Worker and staging D1. Temporary `STAGING_TEST_KEY` was removed successfully.
+- Relevant commits: `56f6a1526817bc2afc9f5abb57b458d48f51eeb7`, `5ccbe55554e7a0d87f63e1dbbdb8576547243bdc`, `d2852caafb9a5174c3852ede025474a3e35d37e2`.
+- No production Worker deployment, production D1 migration, production balance update, or real Telegram Stars transaction was performed.

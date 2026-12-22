@@ -213,11 +213,27 @@ assert.equal(starsMock.refundApiCalls, 1, "Duplicate delivery must not issue a s
 assert.deepEqual(starsMock.telegramApiCalls, ["answerPreCheckoutQuery", "refundStarPayment"], "Mock flow may call only the injected Telegram payment stubs");
 console.log("PASS isolated Stars mock E2E: pre-checkout, successful payment, duplicate delivery, invalid amount, unknown-item refund");
 
+const starsRecovery = await request("/__staging/test/stars-recovery-audit", "POST", {});
+assert.equal(starsRecovery.success, true, `Stars recovery after simulated interruption must pass: ${JSON.stringify(starsRecovery)}`);
+assert.equal(starsRecovery.firstWebhookStatus, 500, "First delivery must surface the simulated interruption for Telegram retry");
+assert.equal(starsRecovery.interruptedPaymentStatus, "refund_pending");
+assert.equal(starsRecovery.interruptedAttempts, 1);
+assert.equal(starsRecovery.secondWebhookStatus, 200, "Retry must reconcile Telegram's already-refunded response");
+assert.equal(starsRecovery.thirdDuplicateWebhookStatus, 200, "A later duplicate must be a no-op");
+assert.equal(starsRecovery.finalPaymentStatus, "refunded");
+assert.equal(starsRecovery.refundAttempts, 2);
+assert.equal(starsRecovery.refundLock, null);
+assert.equal(starsRecovery.refundLedgerEntries, 1, "Interrupted refund recovery must create exactly one ledger entry");
+assert.equal(starsRecovery.refundLedgerAmount, starsRecovery.expectedRefundAmount, "Refund ledger amount must match the original Stars payment");
+assert.equal(starsRecovery.refundApiCalls, 2, "Only the initial refund and Telegram already-refunded reconciliation may call the mock API");
+assert.deepEqual(starsRecovery.telegramApiCalls, ["refundStarPayment", "refundStarPayment"], "Recovery route must use only injected Telegram refund stubs");
+console.log("PASS Stars refund recovery after simulated interruption and exact ledger reconciliation");
+
 console.log(JSON.stringify({
   status: "passed",
   environment: "staging",
   testUserId,
-  checks: ["health", "player creation", "Coins purchase", "miner upgrade progression L1-L5", "base upgrade progression L1-L5", "server income and payback fields", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards"],
+  checks: ["health", "player creation", "Coins purchase", "miner upgrade progression L1-L5", "base upgrade progression L1-L5", "server income and payback fields", "active-cycle snapshot", "manual claim at old rate", "48-hour overdue cap", "concurrent manual-claim idempotency", "Auto-claim", "concurrent Auto-claim idempotency", "Auto-claim retry idempotency", "progress outbox projection", "Snapshot idempotency", "referral projection guard", "30% sale refund", "miner sale Snapshot projection", "direct and second-level referral contributions", "fixed 500-token inviter/invitee qualification rewards", "Stars refund recovery after interruption", "Stars refund ledger exact-once integrity"],
   finalCoins: Number(finalProfile.coins),
   minerInstanceId: instanceId,
 }));

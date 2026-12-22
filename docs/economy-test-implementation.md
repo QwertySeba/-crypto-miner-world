@@ -101,3 +101,22 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 4. Finalize the future-token pool distribution and Snapshot rules, keeping the separate 70%/30% referral pool split distinct from the fixed 500-token direct inviter and invitee qualification rewards. The exact Snapshot date and allocation formula remain unapproved.
 5. Prepare a production migration/rollback and pre/post data-integrity checklist. Preserve every existing account, balance, miner, transaction, referral record, and historical Snapshot input; do not reset or rewrite user progress.
 6. Obtain explicit approval before any production migration, production Worker deployment, or economy activation.
+
+
+## Latest staging verification — 2026-12-22
+
+- Branch head tested: `eb3be7460d7f4b231d8d0b2183949347c4439e4d`.
+- Economy validation workflow #94: success; all 17 Python economy/concurrency regression tests passed.
+- Staging deploy workflow #57: success. Worker/Mini App syntax checks, isolated staging deployment, Telegram test-bot configuration, secret-gated smoke suite, and temporary-secret cleanup all passed.
+- Extended live staging smoke suite verifies miner progression L1–L5, base progression L1–L5, exact next-upgrade pricing, final combined hourly income, server-returned payback fields, four-hour cycle preservation, manual/automatic claim idempotency, sales, referrals, and Snapshot/outbox projections.
+- Staging-only Mock Stars E2E verifies accepted pre-checkout, successful-payment grant, duplicate update idempotency, rejection of an incorrect amount, and unknown-item refund idempotency. The injected API stub is used; this is not a real Telegram Stars charge/refund.
+- Synthetic test account used by run #57: `9510498992191`; final test balance `94,922` test Coins. This account is synthetic and exists only in staging.
+- Run #94: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51049899110
+- Run #57: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51049899219
+
+## Remaining validation before any production decision
+
+- [ ] Manually inspect the Mini App on iPhone using the dedicated Telegram test account: RU/EN switching, shop card income/hour and income/4h, inventory income, upgrade cost, sale refund, base cost/payback, four-hour cycle reward, and mobile layout.
+- [ ] Conduct real Telegram test-server Stars E2E only if the dedicated test account can obtain test Stars without spending real money. Mock tests do not replace this gate.
+- [ ] Revisit 180-day Coin inflation and sinks. The current balanced-growth proposal still produces multi-million Coin balances at mature farm tiers; no soft cap or balance confiscation is approved.
+- [ ] Review and explicitly approve candidate economy values and exact production rollout commit before any production migration or deployment.

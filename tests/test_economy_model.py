@@ -86,6 +86,12 @@ class EconomyModelTests(unittest.TestCase):
         self.assertNotIn("price)*0.25", APP)
 
 
+
+    def test_shop_payback_uses_16_hour_reference_activity(self):
+        self.assertIn('paybackHours/16', APP)
+        self.assertIn('days @ 16h/day', APP)
+        self.assertNotIn('paybackHours/24', APP)
+
     def test_inventory_displays_server_farm_hourly_and_cycle_income(self):
         self.assertIn('id="inventoryRate"', (ROOT / "public" / "index.html").read_text())
         self.assertIn('id="inventoryCycleIncome"', (ROOT / "public" / "index.html").read_text())

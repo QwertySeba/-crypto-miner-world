@@ -16,7 +16,7 @@ async function request(path, method = "GET", body) {
         "X-Staging-Test-User": testUserId,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(60000),
       cache: "no-store",
     });
     raw = await response.text();

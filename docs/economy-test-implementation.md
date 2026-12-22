@@ -120,3 +120,16 @@ A separate no-deploy runbook is available at [`docs/production-release-safety-ch
 - [ ] Conduct real Telegram test-server Stars E2E only if the dedicated test account can obtain test Stars without spending real money. Mock tests do not replace this gate.
 - [ ] Revisit 180-day Coin inflation and sinks. The current balanced-growth proposal still produces multi-million Coin balances at mature farm tiers; no soft cap or balance confiscation is approved.
 - [ ] Review and explicitly approve candidate economy values and exact production rollout commit before any production migration or deployment.
+
+
+## Staging regression verification — 2026-12-22 (latest)
+
+- Staging deploy workflow #63: SUCCESS, tested commit `7c85f223126ea9a0bb42ecddc7f8a185f8a81b0a`.
+- Economy validation workflow #101: SUCCESS.
+- Full live staging smoke suite completed with `status: passed`, synthetic user `9510514438031`, final test Coins 94,922.
+- Verified miner upgrade progression L1–L5, base progression L1–L5, exact pricing, income/payback fields, manual and Auto-claim cycle settlement, concurrency/idempotency, progress outbox/Snapshot, miner sale 30% refund, referral contribution history and fixed 500-token qualification rewards.
+- Isolated Mock Stars E2E passed: pre-checkout, successful-payment processing, duplicate delivery, wrong-amount rejection, unknown-item refund, and duplicate-refund idempotency. Only injected mock API methods were used; no actual Stars charge/refund.
+- The smoke request timeout was increased to 60 seconds after the progress-outbox projection endpoint exceeded the previous 15-second request limit. The outbox projection itself passed on the next run.
+- Workflow run #63: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51051443803
+- Workflow run #101: https://github.com/QwertySeba/-crypto-miner-world/actions/runs/51051443875
+- No production Worker/D1 deployment, migration, or user-balance modification was performed.

@@ -662,6 +662,7 @@ export default{async fetch(req,env){
     return json({success:true,invoiceUrl,amount});
    }
    if(url.pathname==="/api/buy"&&req.method==="POST"){
+    try{
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
     const minerId=String(body.miner_id||""),idempotencyKey=String(body.idempotency_key||"").trim();
     if(!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey))return json({error:"Не удалось подтвердить ключ покупки. Обновите магазин и повторите."},400);
@@ -703,6 +704,7 @@ export default{async fetch(req,env){
     }
     // Auto-claim is unlocked only by its own lifetime Stars invoice.
     return json(await player(env,u));
+    }catch(e){console.error("miner_purchase_failed",String(e?.stack||e));return json({error:"Ошибка обработки покупки",...(String(env.ENVIRONMENT||"")==="staging"?{debug:String(e?.stack||e)}:{})},500)}
    }
    if(url.pathname==="/api/miner/sell"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}

@@ -174,5 +174,120 @@ class ConcurrencyGuardTests(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM sponsor_task_claims WHERE task_id='t1'").fetchone()[0], 1)
         con.close()
 
+
+    def test_parallel_duplicate_stars_webhooks_grant_once(self):
+        barrier = threading.Barrier(2)
+        results = []
+        def deliver():
+            con = self.connect()
+            try:
+                barrier.wait()
+                con.execute("BEGIN IMMEDIATE")
+                con.execute("""UPDATE inventory SET quantity=quantity+1
+                  WHERE telegram_id='u1' AND miner_id='m1' AND quantity<10
+                  AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id='u1')<10
+                  AND EXISTS(SELECT 1 FROM star_payments WHERE payload='miner:m1:u1:nonce'
+                    AND telegram_id='u1' AND status='pending' AND amount=50 AND currency='XTR')""")
+                if con.execute("SELECT changes()").fetchone()[0] == 0:
+                    row = con.execute("SELECT status,charge_id FROM star_payments WHERE payload='miner:m1:u1:nonce'").fetchone()
+                    con.rollback()
+                    results.append("duplicate" if row == ("paid", "charge-1") else "not-granted")
+                    return
+                con.execute("""INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level)
+                  SELECT 'u1','m1',0 WHERE changes()>0""")
+                con.execute("""UPDATE star_payments SET status='paid',charge_id='charge-1',paid_at=CURRENT_TIMESTAMP
+                  WHERE payload='miner:m1:u1:nonce' AND telegram_id='u1' AND status='pending'
+                  AND changes()>0 AND EXISTS(SELECT 1 FROM miner_instances WHERE telegram_id='u1' AND miner_id='m1')""")
+                con.execute("""INSERT INTO transactions(telegram_id,type,asset,amount,reference)
+                  SELECT 'u1','purchase','stars',-50,'m1' WHERE changes()>0""")
+                con.commit()
+                results.append("granted")
+            finally:
+                con.close()
+        threads = [threading.Thread(target=deliver) for _ in range(2)]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        con = self.connect()
+        self.assertEqual(sorted(results), ["duplicate", "granted"])
+        self.assertEqual(con.execute("SELECT status,charge_id FROM star_payments WHERE payload='miner:m1:u1:nonce'").fetchone(), ("paid", "charge-1"))
+        self.assertEqual(con.execute("SELECT quantity FROM inventory WHERE telegram_id='u1' AND miner_id='m1'").fetchone()[0], 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM miner_instances").fetchone()[0], 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM transactions").fetchone()[0], 1)
+        con.close()
+
+    def test_parallel_stars_purchases_cannot_both_take_last_slot(self):
+        con = self.connect()
+        con.execute("INSERT INTO miners(id,price,max_per_player) VALUES('m2',100,10)")
+        con.execute("UPDATE inventory SET quantity=9 WHERE telegram_id='u1' AND miner_id='m1'")
+        con.execute("INSERT INTO inventory(telegram_id,miner_id,quantity) VALUES('u1','m2',0)")
+        con.execute("INSERT INTO star_payments(telegram_id,payload,amount) VALUES('u1','miner:m1:u1:p1',50),('u1','miner:m2:u1:p2',50)")
+        con.commit()
+        con.close()
+        barrier = threading.Barrier(2)
+        results = []
+        def buy(miner_id, payload):
+            con = self.connect()
+            try:
+                barrier.wait()
+                con.execute("BEGIN IMMEDIATE")
+                con.execute("""UPDATE inventory SET quantity=quantity+1
+                  WHERE telegram_id='u1' AND miner_id=? AND quantity<10
+                  AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id='u1')<10
+                  AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id='u1'
+                    AND status='pending' AND amount=50 AND currency='XTR')""", (miner_id, payload))
+                changed = con.execute("SELECT changes()").fetchone()[0]
+                if changed:
+                    con.execute("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT 'u1',?,0 WHERE changes()>0", (miner_id,))
+                    con.execute("UPDATE star_payments SET status='paid',charge_id=? WHERE payload=? AND status='pending' AND changes()>0", ("charge-"+miner_id,payload))
+                    results.append("granted")
+                else:
+                    # The webhook path must refund a valid charge when the slot was consumed concurrently.
+                    con.execute("UPDATE star_payments SET status='refunded',charge_id=? WHERE payload=? AND status='pending'", ("charge-"+miner_id,payload))
+                    results.append("refunded")
+                con.commit()
+            finally:
+                con.close()
+        threads = [threading.Thread(target=buy,args=("m1","miner:m1:u1:p1")),threading.Thread(target=buy,args=("m2","miner:m2:u1:p2"))]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        con = self.connect()
+        self.assertEqual(sorted(results), ["granted", "refunded"])
+        self.assertEqual(con.execute("SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id='u1'").fetchone()[0], 10)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM miner_instances").fetchone()[0], 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM star_payments WHERE status='paid'").fetchone()[0], 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM star_payments WHERE status='refunded'").fetchone()[0], 1)
+        con.close()
+
+    def test_failed_refund_releases_lease_and_retry_can_finish_once(self):
+        con = self.connect()
+        now = 2000
+        con.execute("""UPDATE star_payments SET status='refund_pending',refund_attempts=refund_attempts+1,
+          refund_locked_until=? WHERE payload='miner:m1:u1:nonce' AND status='pending'""", (now+90,))
+        con.commit()
+        con.close()
+        # Simulate Telegram refund API failure: keep the payment retryable and persist the diagnostic.
+        con = self.connect()
+        con.execute("""UPDATE star_payments SET refund_locked_until=NULL,refund_last_error='temporary Telegram API failure'
+          WHERE payload='miner:m1:u1:nonce' AND status='refund_pending' AND refund_locked_until=?""", (now+90,))
+        con.commit()
+        con.close()
+        con = self.connect()
+        row = con.execute("SELECT status,refund_attempts,refund_locked_until,refund_last_error FROM star_payments WHERE payload='miner:m1:u1:nonce'").fetchone()
+        self.assertEqual(row, ("refund_pending", 1, None, "temporary Telegram API failure"))
+        # Retry acquires a fresh lease and completes; repeated delivery sees the terminal state.
+        con.execute("""UPDATE star_payments SET refund_attempts=refund_attempts+1,refund_locked_until=?
+          WHERE payload='miner:m1:u1:nonce' AND status='refund_pending' AND COALESCE(refund_locked_until,0)<=?""", (now+190, now+100))
+        self.assertEqual(con.execute("SELECT changes()").fetchone()[0], 1)
+        con.execute("""UPDATE star_payments SET status='refunded',refunded_at=CURRENT_TIMESTAMP,
+          refund_locked_until=NULL,refund_last_error=NULL
+          WHERE payload='miner:m1:u1:nonce' AND status='refund_pending' AND refund_locked_until=?""", (now+190,))
+        con.execute("""INSERT INTO transactions(telegram_id,type,asset,amount,reference)
+          SELECT 'u1','refund','stars',amount,'miner:m1:u1:nonce' FROM star_payments
+          WHERE payload='miner:m1:u1:nonce' AND status='refunded' AND refunded_at IS NOT NULL""")
+        con.commit()
+        self.assertEqual(con.execute("SELECT status,refund_attempts FROM star_payments WHERE payload='miner:m1:u1:nonce'").fetchone(), ("refunded", 2))
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM transactions WHERE type='refund' AND reference='miner:m1:u1:nonce'").fetchone()[0], 1)
+        con.close()
+
 if __name__ == "__main__":
     unittest.main()

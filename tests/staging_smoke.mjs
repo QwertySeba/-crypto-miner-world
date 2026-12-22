@@ -84,7 +84,7 @@ assert.equal(Number(profile.base.nextCost), 1000, "L2 to L3 base upgrade should 
 pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
 instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
 assert.ok(Math.abs(Number(instance.incomePerHour) - 8.70912) < 0.00001, "L1 Pixel income with L2 base should include both multipliers");
-assert.equal(Number(instance.nextUpgradeCost), 100, "L2 Pixel upgrade must cost 15% of base price");
+assert.equal(Number(instance.nextUpgradeCost), 75, "L1 Pixel next upgrade must cost 15% of base price");
 assert.equal(Number(instance.saleRefund), 150, "Server must return the 30% sale refund");
 assert.ok(Number(instance.upgradePaybackHours) > 0, "Server must expose miner upgrade payback");
 
@@ -93,7 +93,7 @@ for (const [level, expectedCost] of [[2,100],[3,125],[4,150]]) {
   pixel = profile.miners.find((miner) => miner.id === "pixel-miner-1");
   instance = pixel.instances.find((item) => Number(item.instance_id) === instanceId);
   assert.equal(Number(instance.upgrade_level), level);
-  assert.equal(Number(instance.nextUpgradeCost), level === 5 ? 0 : expectedCost);
+  assert.equal(Number(instance.nextUpgradeCost), expectedCost, "Next miner upgrade cost must match the next level percentage");
 }
 assert.equal(Number(instance.upgrade_level), 4, "Miner must reach L4 before final upgrade");
 profile = await request("/api/miner/upgrade", "POST", { instance_id: instanceId });

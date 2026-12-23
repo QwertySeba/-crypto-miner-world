@@ -1,6 +1,8 @@
 name: Production D1 backup and isolated restore verification
 
 on:
+  push:
+    branches: [release-candidate-mining-only]
   workflow_dispatch:
 
 permissions:

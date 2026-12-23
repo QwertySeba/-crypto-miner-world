@@ -2,6 +2,8 @@ name: Production Release Candidate Validation
 # Executes isolated mock-Telegram refund tests and SQLite regression checks; never deploys.
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [release-candidate-mining-only]
   workflow_dispatch:

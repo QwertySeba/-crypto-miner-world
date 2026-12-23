@@ -1,4 +1,5 @@
 name: Production Release Candidate Validation
+# Executes isolated mock-Telegram refund tests and SQLite regression checks; never deploys.
 
 on:
   push:

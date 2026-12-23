@@ -110,7 +110,7 @@ jobs:
           fi
 
           tables=$(curl -fsS "${auth[@]}" -X POST "$api/$TARGET_DB_ID/query" \
-            --data '{"sql":"SELECT count(*) AS table_count FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"}')
+            --data "$(jq -nc '{sql:"SELECT count(*) AS table_count FROM sqlite_master WHERE type=\u0027table\u0027 AND name NOT LIKE \u0027sqlite_%\u0027"}')")
           table_count=$(jq -r '.result[0].results[0].table_count // .result[0].results[0][0] // empty' <<<"$tables")
           test -n "$table_count"
           echo "Restored user tables: $table_count"

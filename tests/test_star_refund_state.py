@@ -49,5 +49,66 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertNotIn("farm income +48%", app)
         self.assertNotIn("farm income +75%", app)
 
+    def _refund_db(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("""CREATE TABLE star_payments (
+            id INTEGER PRIMARY KEY, payload TEXT UNIQUE, telegram_id TEXT,
+            amount INTEGER, currency TEXT, status TEXT, charge_id TEXT, paid_at TEXT
+        )""")
+        db.execute("""CREATE TABLE transactions (
+            id INTEGER PRIMARY KEY, telegram_id TEXT, type TEXT, asset TEXT,
+            amount INTEGER, reference TEXT
+        )""")
+        db.executescript((ROOT / "migrations" / "0003_star_refund_state.sql").read_text(encoding="utf-8"))
+        db.execute("""INSERT INTO star_payments(payload,telegram_id,amount,currency,status)
+                      VALUES('miner:sqlite-test','123',250,'XTR','pending')""")
+        return db
+
+    def test_sqlite_refund_claim_and_ledger_are_idempotent(self):
+        db = self._refund_db()
+        now, lease = 1000, 1090
+        claim_sql = """UPDATE star_payments
+            SET status='refund_pending',charge_id=?,refund_attempts=refund_attempts+1,
+                refund_locked_until=?,refund_last_error=NULL
+            WHERE payload=? AND telegram_id=?
+              AND (status='pending' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))"""
+        claim = db.execute(claim_sql, ("charge-1", lease, "miner:sqlite-test", "123", now))
+        self.assertEqual(claim.rowcount, 1)
+        db.execute("""UPDATE star_payments SET status='refunded',refunded_at=CURRENT_TIMESTAMP,
+                      refund_locked_until=NULL,refund_last_error=NULL
+                      WHERE payload=? AND telegram_id=? AND status='refund_pending'
+                        AND charge_id=? AND refund_locked_until=?""",
+                   ("miner:sqlite-test", "123", "charge-1", lease))
+        db.execute("""INSERT INTO transactions(telegram_id,type,asset,amount,reference)
+                      SELECT ?, 'refund', 'stars', amount, ? FROM star_payments
+                      WHERE payload=? AND telegram_id=? AND status='refunded'
+                        AND refunded_at IS NOT NULL AND changes()>0""",
+                   ("123", "miner:sqlite-test", "miner:sqlite-test", "123"))
+        db.commit()
+        self.assertEqual(db.execute("SELECT status,refund_attempts FROM star_payments").fetchone(), ("refunded", 1))
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='refund'").fetchone()[0], 1)
+        duplicate = db.execute(claim_sql, ("charge-1", lease + 90, "miner:sqlite-test", "123", now + 1))
+        self.assertEqual(duplicate.rowcount, 0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='refund'").fetchone()[0], 1)
+
+    def test_sqlite_active_lease_blocks_duplicate_and_retry_is_claimable(self):
+        db = self._refund_db()
+        claim_sql = """UPDATE star_payments
+            SET status='refund_pending',charge_id=?,refund_attempts=refund_attempts+1,
+                refund_locked_until=?,refund_last_error=NULL
+            WHERE payload=? AND telegram_id=?
+              AND (status='pending' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))"""
+        first = db.execute(claim_sql, ("charge-2", 1090, "miner:sqlite-test", "123", 1000))
+        self.assertEqual(first.rowcount, 1)
+        concurrent = db.execute(claim_sql, ("charge-2", 1180, "miner:sqlite-test", "123", 1001))
+        self.assertEqual(concurrent.rowcount, 0)
+        db.execute("""UPDATE star_payments SET refund_locked_until=NULL,refund_last_error=?
+                      WHERE payload=? AND telegram_id=? AND status='refund_pending'""",
+                   ("temporary Telegram error", "miner:sqlite-test", "123"))
+        retry = db.execute(claim_sql, ("charge-2", 1190, "miner:sqlite-test", "123", 1002))
+        self.assertEqual(retry.rowcount, 1)
+        self.assertEqual(db.execute("SELECT refund_attempts FROM star_payments").fetchone()[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

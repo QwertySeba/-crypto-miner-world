@@ -19,6 +19,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run isolated Telegram Stars refund simulation
+        run: node tests/stars-refund-simulation.mjs
       - name: Validate Worker JavaScript
         run: node --check worker.js
       - name: Validate Mini App JavaScript

@@ -1,5 +1,5 @@
 name: Production Release Candidate Validation
-# Executes isolated mock-Telegram refund tests and SQLite regression checks; never deploys.
+# Runs isolated refund tests and a Wrangler dry-run; never deploys or accesses production secrets.
 
 on:
   pull_request:
@@ -28,5 +28,9 @@ jobs:
         run: node --check worker.js
       - name: Validate Mini App JavaScript
         run: node --check public/app.js
+      - name: Validate Wrangler production bundle (dry run)
+        run: npx wrangler deploy --dry-run
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       - name: Run regression and Stars refund migration tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v

@@ -85,6 +85,33 @@ async function drainBotNotificationOutbox(env){
 async function telegramWebhookSecret(env){
  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.BOT_TOKEN))));
 }
+async function refundStarPaymentOnce(env,payload,id,charge){
+ const now=Math.floor(Date.now()/1000),leaseUntil=now+90;
+ const claim=await env.DB.prepare("UPDATE star_payments SET status='refund_pending',charge_id=?,refund_attempts=refund_attempts+1,refund_locked_until=?,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND (status='pending' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))").bind(charge,leaseUntil,payload,id,now).run();
+ if(!claim.meta?.changes){
+  const state=await env.DB.prepare("SELECT status,refund_locked_until FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+  return {status:state?.status||"missing",lockedUntil:Number(state?.refund_locked_until||0),claimed:false};
+ }
+ try{
+  await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});
+  await env.DB.batch([
+   env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=CURRENT_TIMESTAMP,refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
+  ]);
+  return {status:"refunded",claimed:true};
+ }catch(error){
+  const message=String(error?.message||error);
+  if(message.includes("CHARGE_ALREADY_REFUNDED")){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP),refund_locked_until=NULL,refund_last_error=NULL WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(payload,id,charge,leaseUntil),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?, 'refund', 'stars', amount, ? FROM star_payments WHERE payload=? AND telegram_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0").bind(id,payload,payload,id)
+   ]);
+   return {status:"refunded",claimed:true,alreadyRefunded:true};
+  }
+  await env.DB.prepare("UPDATE star_payments SET refund_locked_until=NULL,refund_last_error=? WHERE payload=? AND telegram_id=? AND status='refund_pending' AND charge_id=? AND refund_locked_until=?").bind(message.slice(0,500),payload,id,charge,leaseUntil).run();
+  throw error;
+ }
+}
 async function handleTelegramUpdate(req,env){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
@@ -101,7 +128,12 @@ async function handleTelegramUpdate(req,env){
   const payload=String(sp.invoice_payload||""),id=String(msg.from?.id||""),charge=String(sp.telegram_payment_charge_id||"");
   if(sp.currency!=="XTR"||!id||!charge)return json({ok:true});
   const payment=await env.DB.prepare("SELECT id,telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
-  if(!payment||payment.status!=="pending"||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
+  if(!payment||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
+  if(payment.status==="refund_pending"&&payload.startsWith("miner:")){
+   try{const retry=await refundStarPaymentOnce(env,payload,id,charge);return retry.status==="refunded"?json({ok:true}):json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500)}
+   catch(error){console.error("miner_stars_refund_retry_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Повтор возврата Stars не завершён."},500)}
+  }
+  if(payment.status!=="pending")return json({ok:true});
   if(payload.startsWith("autoclaim:")){
    // Payment confirmation and lifetime entitlement must commit together.
    const activated=await env.DB.batch([
@@ -117,7 +149,10 @@ async function handleTelegramUpdate(req,env){
   }
   if(payload.startsWith("miner:")){
    const minerId=payload.split(":")[1],miner=await env.DB.prepare("SELECT id,max_per_player FROM miners WHERE id=?").bind(minerId).first();
-   if(!miner)return json({ok:true});
+   if(!miner){
+    try{const refund=await refundStarPaymentOnce(env,payload,id,charge);return refund.status==="refunded"?json({ok:true}):json({error:"Возврат Stars ожидает повторной обработки."},500)}
+    catch(error){console.error("miner_stars_unknown_item_refund_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Не удалось вернуть Stars за неизвестный товар."},500)}
+   }
    // Settle the old farm rate before the new miner becomes active.
    await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
    await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
@@ -135,10 +170,10 @@ async function handleTelegramUpdate(req,env){
     const latestPayment=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
     if(latestPayment?.status==="paid"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
     if(latestPayment?.status==="refunded"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
-    // The payment succeeded but capacity may have changed while the invoice was open.
+    // Claim a short lease before calling Telegram so duplicate webhook deliveries cannot issue parallel refunds.
     try{
-     await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:charge});
-     await env.DB.prepare("UPDATE star_payments SET status='refunded',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id).run();
+     const refund=await refundStarPaymentOnce(env,payload,id,charge);
+     if(refund.status!=="refunded")return json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500);
     }catch(e){
      console.error("miner_stars_refund_failed",JSON.stringify({payload,error:String(e?.message||e)}));
      return json({error:"Не удалось вернуть Stars. Ожидается повторная обработка платежа."},500);
@@ -291,7 +326,11 @@ async function player(env,u){
  const descriptions={"pixel-miner-1":"СТАРТОВАЯ СЕРИЯ","pixel-miner-rare":"НЕОНОВАЯ СЕРИЯ","pixel-miner-epic":"КВАНТОВАЯ СЕРИЯ","pixel-miner-legendary":"СЕРИЯ NOVA","pixel-miner-mythic":"МИФИЧЕСКАЯ СЕРИЯ"};
  const details={"pixel-miner-1":"Надёжный стартовый майнер для первых шагов.","pixel-miner-rare":"Усиленный модуль с эффективным охлаждением.","pixel-miner-epic":"Высокопроизводительная квантовая установка.","pixel-miner-legendary":"Топовый реактор для мощной майнинг-фермы.","pixel-miner-mythic":"Эксклюзивный реактор высшего класса. Ядро нового поколения с максимальной производительностью."};
  const starPrices={"pixel-miner-1":50,"pixel-miner-rare":150,"pixel-miner-epic":350,"pixel-miner-legendary":700,"pixel-miner-mythic":1400};
- const miners=(catalog.results||[]).map(m=>({...m,instances:instanceMap.get(m.id)||[],starsPrice:starPrices[m.id]||0,description:descriptions[m.id]||"МАЙНЕР",details:details[m.id]||"Оборудование майнинг-фермы."}));
+ const baseLevel=Number(p.base_level||1),baseMultipliers={1:1,2:1.10,3:1.25,4:1.45,5:1.70},baseMultiplier=baseMultipliers[baseLevel]||1;
+ const rawFarmRate=(catalog.results||[]).reduce((sum,m)=>sum+(instanceMap.get(m.id)||[]).reduce((sub,x)=>sub+Number(m.income_per_hour??(Number(m.power||0)*0.30))+Number(x.upgrade_level||0)*1.5,0),0);
+ const nextBaseLevel=baseLevel+1,nextBaseCost=({2:5000,3:15000,4:40000,5:100000})[nextBaseLevel]||0,nextBaseMultiplier=baseMultipliers[nextBaseLevel]||baseMultiplier;
+ const baseUpgradePaybackHours=nextBaseCost>0&&rawFarmRate>0?nextBaseCost/(rawFarmRate*(nextBaseMultiplier-baseMultiplier)):0;
+ const miners=(catalog.results||[]).map(m=>{const baseIncome=Number(m.income_per_hour??(Number(m.power||0)*0.30)),price=Number(m.price||0),instances=(instanceMap.get(m.id)||[]).map(x=>{const level=Number(x.upgrade_level||0),incomePerHour=(baseIncome+level*1.5)*baseMultiplier,nextUpgradeCost=level>=5?0:2500*(level+1),nextUpgradeGainPerHour=level>=5?0:1.5*baseMultiplier;return{...x,incomePerHour,nextUpgradeCost,saleRefund:Math.floor(price*0.25),upgradePaybackHours:nextUpgradeGainPerHour>0?nextUpgradeCost/nextUpgradeGainPerHour:0}});const purchaseIncomePerHour=baseIncome*baseMultiplier;return{...m,instances,starsPrice:starPrices[m.id]||0,purchaseIncomePerHour,purchaseIncomePerCycle:purchaseIncomePerHour*4,purchasePaybackHours:purchaseIncomePerHour>0?price/purchaseIncomePerHour:0,description:descriptions[m.id]||"МАЙНЕР",details:details[m.id]||"Оборудование майнинг-фермы."}});
  const level=inv.upgrade_level||0,achRows=await env.DB.prepare("SELECT achievement_id,unlocked_at FROM player_achievements WHERE telegram_id=?").bind(id).all(),unlocked=new Map((achRows.results||[]).map(x=>[x.achievement_id,x.unlocked_at]));
  const achievements=achievementDefs.map(a=>({id:a.id,title:a.title,description:a.description,rewardXp:a.xp,rewardCoins:a.coins,legacy:a.legacy===true,unlocked:unlocked.has(a.id),unlockedAt:unlocked.get(a.id)||null}));
  let snapshotDashboard={trend:[],rank:null,participants:0,activity:[],recent:[],tokenSnapshot:{status:"not_announced",date:null,allocationFormula:"not_finalized"}};
@@ -302,7 +341,7 @@ async function player(env,u){
   const rankRow=await env.DB.prepare("WITH latest AS (SELECT telegram_id,score,ROW_NUMBER() OVER(PARTITION BY telegram_id ORDER BY snapshot_date DESC,updated_at DESC) rn FROM snapshot_score_history),ranked AS (SELECT telegram_id,score,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM latest WHERE rn=1) SELECT rank,(SELECT COUNT(*) FROM latest WHERE rn=1) participants FROM ranked WHERE telegram_id=?").bind(id).first();
   snapshotDashboard={trend:(trendRows.results||[]).reverse().map(x=>({date:x.snapshot_date,score:Number(x.score||0)})),rank:rankRow?Number(rankRow.rank):null,participants:rankRow?Number(rankRow.participants):0,activity:(activityRows.results||[]).map(x=>({type:x.event_type,count:Number(x.total||0),value:Number(x.value||0),latest:Number(x.latest||0)})),recent:(recentRows.results||[]).map(x=>({type:x.event_type,value:Number(x.metric_value||0),at:Number(x.occurred_at||0),metadata:(()=>{try{return JSON.parse(x.metadata_json||"{}")}catch{return {}}})()})),tokenSnapshot:{status:"not_announced",date:null,allocationFormula:"not_finalized"}};
  }catch(error){console.error("snapshot_dashboard_load_failed",String(error))}
- return{snapshotScore,snapshotDashboard,base:{level:Number(p.base_level||1),name:["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"][Number(p.base_level||1)-1],incomeMultiplier:({1:1,2:1.10,3:1.25,4:1.45,5:1.70})[Number(p.base_level||1)]||1,nextCost:({2:5000,3:15000,4:40000,5:100000})[Number(p.base_level||1)+1]||0},progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:Number(inv.rate||0),fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:2500*(level+1),miners};
+ return{snapshotScore,snapshotDashboard,base:{level:baseLevel,name:["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"][baseLevel-1],incomeMultiplier:baseMultiplier,nextCost:nextBaseCost,upgradePaybackHours:baseUpgradePaybackHours},progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:Number(inv.rate||0),fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:2500*(level+1),miners};
 }
 async function settleWeeklyRewards(env){
  const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
@@ -821,3 +860,6 @@ export default{async fetch(req,env){
  if(url.pathname==="/app.js")return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  return new Response("Not found",{status:404});
 },async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 1 * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+
+// Named exports are used by the isolated Node.js refund simulation; the Worker default export is unchanged.
+export { refundStarPaymentOnce, handleTelegramUpdate };

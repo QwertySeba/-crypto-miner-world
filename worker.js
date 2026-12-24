@@ -7,9 +7,21 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 async function hmac(key,data){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(data)))}
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 async function verify(initData,token){if(!initData||!token)return null;const p=new URLSearchParams(initData),hash=p.get("hash");if(!hash)return null;p.delete("hash");const ts=Number(p.get("auth_date")),now=Date.now()/1000;if(!ts||now-ts>86400||ts>now+60)return null;const check=[...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");const secret=await hmac(new TextEncoder().encode("WebAppData"),token),actual=hex(await hmac(secret,check));if(actual.length!==hash.length)return null;let diff=0;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^hash.charCodeAt(i);if(diff)return null;try{const u=JSON.parse(p.get("user")||"{}");u.start_param=p.get("start_param")||null;return u.id?u:null}catch{return null}}
+const TECHNOLOGY_DEFS=[
+ {id:"cooling",nameRu:"Жидкостное охлаждение",nameEn:"Liquid Cooling",descriptionRu:"Стабилизирует температуру и повышает эффективность майнеров.",descriptionEn:"Stabilizes temperatures and improves mining efficiency.",requiredBaseLevel:1,costs:[2000,6000,15000]},
+ {id:"power",nameRu:"Энергооптимизация",nameEn:"Power Optimization",descriptionRu:"Снижает потери энергии и повышает отдачу фермы.",descriptionEn:"Reduces energy losses and improves farm output.",requiredBaseLevel:2,costs:[2000,6000,15000]},
+ {id:"firmware",nameRu:"Прошивка ASIC",nameEn:"ASIC Firmware",descriptionRu:"Оптимизирует алгоритмы оборудования для дополнительного дохода.",descriptionEn:"Optimizes equipment algorithms for additional income.",requiredBaseLevel:3,costs:[2000,6000,15000]}
+];
+async function technologyMultiplier(env,id){
+ const row=await env.DB.prepare("SELECT COALESCE(SUM(level),0) total FROM player_technologies WHERE telegram_id=?").bind(String(id)).first();
+ return 1+Math.min(9,Number(row?.total||0))*0.02;
+}
 async function miningRate(env,id){
- const r=await env.DB.prepare("SELECT COALESCE(SUM(COALESCE(m.income_per_hour,m.power*0.30)+mi.upgrade_level*3)*CASE p.base_level WHEN 2 THEN 1.10 WHEN 3 THEN 1.25 WHEN 4 THEN 1.45 WHEN 5 THEN 1.70 ELSE 1.0 END/3600,0) rate FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id JOIN players p ON p.telegram_id=mi.telegram_id WHERE mi.telegram_id=?").bind(id).first();
- return Number(r?.rate||0);
+ const [r,multiplier]=await Promise.all([
+  env.DB.prepare("SELECT COALESCE(SUM(COALESCE(m.income_per_hour,m.power*0.30)+mi.upgrade_level*3)*CASE p.base_level WHEN 2 THEN 1.10 WHEN 3 THEN 1.25 WHEN 4 THEN 1.45 WHEN 5 THEN 1.70 ELSE 1.0 END/3600,0) rate FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id JOIN players p ON p.telegram_id=mi.telegram_id WHERE mi.telegram_id=?").bind(id).first(),
+  technologyMultiplier(env,id)
+ ]);
+ return Number(r?.rate||0)*multiplier;
 }
 async function settleMiningBeforeEquipmentChange(env,id){
  await processMiningCycle(env,String(id));
@@ -409,11 +421,16 @@ async function player(env,u){
  const descriptions={"pixel-miner-1":"СТАРТОВАЯ СЕРИЯ","pixel-miner-rare":"НЕОНОВАЯ СЕРИЯ","pixel-miner-epic":"КВАНТОВАЯ СЕРИЯ","pixel-miner-legendary":"СЕРИЯ NOVA","pixel-miner-mythic":"МИФИЧЕСКАЯ СЕРИЯ"};
  const details={"pixel-miner-1":"Надёжный стартовый майнер для первых шагов.","pixel-miner-rare":"Усиленный модуль с эффективным охлаждением.","pixel-miner-epic":"Высокопроизводительная квантовая установка.","pixel-miner-legendary":"Топовый реактор для мощной майнинг-фермы.","pixel-miner-mythic":"Эксклюзивный реактор высшего класса. Ядро нового поколения с максимальной производительностью."};
  const starPrices={"pixel-miner-1":50,"pixel-miner-rare":150,"pixel-miner-epic":350,"pixel-miner-legendary":700,"pixel-miner-mythic":1400};
+ const technologyRows=await env.DB.prepare("SELECT technology_id,level FROM player_technologies WHERE telegram_id=?").bind(id).all();
+ const technologyLevelMap=new Map((technologyRows.results||[]).map(x=>[x.technology_id,Number(x.level||0)]));
+ const totalTechnologyLevels=TECHNOLOGY_DEFS.reduce((sum,t)=>sum+(technologyLevelMap.get(t.id)||0),0);
+ const technologyBonusPercent=totalTechnologyLevels*2,technologyMultiplier=1+technologyBonusPercent/100;
  const baseLevel=Number(p.base_level||1),baseMultipliers={1:1,2:1.10,3:1.25,4:1.45,5:1.70},baseMultiplier=baseMultipliers[baseLevel]||1;
  const rawFarmRate=(catalog.results||[]).reduce((sum,m)=>sum+(instanceMap.get(m.id)||[]).reduce((sub,x)=>sub+Number(m.income_per_hour??(Number(m.power||0)*0.30))+Number(x.upgrade_level||0)*3,0),0);
  const nextBaseLevel=baseLevel+1,nextBaseCost=({2:1000,3:3000,4:8000,5:20000})[nextBaseLevel]||0,nextBaseMultiplier=baseMultipliers[nextBaseLevel]||baseMultiplier;
- const baseUpgradePaybackHours=nextBaseCost>0&&rawFarmRate>0?nextBaseCost/(rawFarmRate*(nextBaseMultiplier-baseMultiplier)):0;
- const miners=(catalog.results||[]).map(m=>{const baseIncome=Number(m.income_per_hour??(Number(m.power||0)*0.30)),price=Number(m.price||0),instances=(instanceMap.get(m.id)||[]).map(x=>{const level=Number(x.upgrade_level||0),incomePerHour=(baseIncome+level*3)*baseMultiplier,nextUpgradeCost=level>=5?0:1000*(level+1),nextUpgradeGainPerHour=level>=5?0:3*baseMultiplier;return{...x,incomePerHour,nextUpgradeCost,saleRefund:Math.floor(price*0.25),upgradePaybackHours:nextUpgradeGainPerHour>0?nextUpgradeCost/nextUpgradeGainPerHour:0}});const purchaseIncomePerHour=baseIncome*baseMultiplier;return{...m,instances,starsPrice:starPrices[m.id]||0,purchaseIncomePerHour,purchaseIncomePerCycle:purchaseIncomePerHour*4,purchasePaybackHours:purchaseIncomePerHour>0?price/purchaseIncomePerHour:0,description:descriptions[m.id]||"МАЙНЕР",details:details[m.id]||"Оборудование майнинг-фермы."}});
+ const baseUpgradePaybackHours=nextBaseCost>0&&rawFarmRate>0?nextBaseCost/(rawFarmRate*technologyMultiplier*(nextBaseMultiplier-baseMultiplier)):0;
+ const technologies=TECHNOLOGY_DEFS.map(t=>{const level=technologyLevelMap.get(t.id)||0;return{...t,level,maxLevel:3,bonusPercent:level*2,nextCost:level>=3?0:t.costs[level],unlocked:baseLevel>=t.requiredBaseLevel}});
+ const miners=(catalog.results||[]).map(m=>{const baseIncome=Number(m.income_per_hour??(Number(m.power||0)*0.30)),price=Number(m.price||0),instances=(instanceMap.get(m.id)||[]).map(x=>{const level=Number(x.upgrade_level||0),incomePerHour=(baseIncome+level*3)*baseMultiplier*technologyMultiplier,nextUpgradeCost=level>=5?0:1000*(level+1),nextUpgradeGainPerHour=level>=5?0:3*baseMultiplier*technologyMultiplier;return{...x,incomePerHour,nextUpgradeCost,saleRefund:Math.floor(price*0.25),upgradePaybackHours:nextUpgradeGainPerHour>0?nextUpgradeCost/nextUpgradeGainPerHour:0}});const purchaseIncomePerHour=baseIncome*baseMultiplier*technologyMultiplier;return{...m,instances,starsPrice:starPrices[m.id]||0,purchaseIncomePerHour,purchaseIncomePerCycle:purchaseIncomePerHour*4,purchasePaybackHours:purchaseIncomePerHour>0?price/purchaseIncomePerHour:0,description:descriptions[m.id]||"МАЙНЕР",details:details[m.id]||"Оборудование майнинг-фермы."}});
  const level=inv.upgrade_level||0,achRows=await env.DB.prepare("SELECT achievement_id,unlocked_at FROM player_achievements WHERE telegram_id=?").bind(id).all(),unlocked=new Map((achRows.results||[]).map(x=>[x.achievement_id,x.unlocked_at]));
  const achievements=achievementDefs.map(a=>({id:a.id,title:a.title,description:a.description,rewardXp:a.xp,rewardCoins:a.coins,legacy:a.legacy===true,unlocked:unlocked.has(a.id),unlockedAt:unlocked.get(a.id)||null}));
  let snapshotDashboard={trend:[],rank:null,participants:0,activity:[],recent:[],tokenSnapshot:{status:"not_announced",date:null,allocationFormula:"not_finalized"}};
@@ -424,7 +441,7 @@ async function player(env,u){
   const rankRow=await env.DB.prepare("WITH latest AS (SELECT telegram_id,score,ROW_NUMBER() OVER(PARTITION BY telegram_id ORDER BY snapshot_date DESC,updated_at DESC) rn FROM snapshot_score_history),ranked AS (SELECT telegram_id,score,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM latest WHERE rn=1) SELECT rank,(SELECT COUNT(*) FROM latest WHERE rn=1) participants FROM ranked WHERE telegram_id=?").bind(id).first();
   snapshotDashboard={trend:(trendRows.results||[]).reverse().map(x=>({date:x.snapshot_date,score:Number(x.score||0)})),rank:rankRow?Number(rankRow.rank):null,participants:rankRow?Number(rankRow.participants):0,activity:(activityRows.results||[]).map(x=>({type:x.event_type,count:Number(x.total||0),value:Number(x.value||0),latest:Number(x.latest||0)})),recent:(recentRows.results||[]).map(x=>({type:x.event_type,value:Number(x.metric_value||0),at:Number(x.occurred_at||0),metadata:(()=>{try{return JSON.parse(x.metadata_json||"{}")}catch{return {}}})()})),tokenSnapshot:{status:"not_announced",date:null,allocationFormula:"not_finalized"}};
  }catch(error){console.error("snapshot_dashboard_load_failed",String(error))}
- return{snapshotScore,snapshotDashboard,base:{level:baseLevel,name:["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"][baseLevel-1],incomeMultiplier:baseMultiplier,nextCost:nextBaseCost,upgradePaybackHours:baseUpgradePaybackHours},progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:Number(inv.rate||0),fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:1000*(level+1),miners};
+ return{snapshotScore,snapshotDashboard,base:{level:baseLevel,name:["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"][baseLevel-1],incomeMultiplier:baseMultiplier,nextCost:nextBaseCost,upgradePaybackHours:baseUpgradePaybackHours},progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:Number(inv.rate||0)*technologyMultiplier,technologies,technologyBonusPercent,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:1000*(level+1),miners};
 }
 async function settleWeeklyRewards(env){
  const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
@@ -689,6 +706,28 @@ export default{async fetch(req,env){
      await recordReferralContribution(env,id,eventKey,"base_upgrade",next);
      await recordSnapshotProgress(env,id,eventKey,"base_upgraded",next,{from_level:level,to_level:next,coins_spent:cost});
     }
+    return json(await player(env,u));
+   }
+   if(url.pathname==="/api/technology/upgrade"&&req.method==="POST"){
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const technologyId=String(body.technology_id||""),definition=TECHNOLOGY_DEFS.find(t=>t.id===technologyId);
+    if(!definition)return json({error:"Технология не найдена."},404);
+    await player(env,u);const id=String(u.id);await settleMiningBeforeEquipmentChange(env,id);
+    const currentPlayer=await env.DB.prepare("SELECT base_level FROM players WHERE telegram_id=?").bind(id).first();
+    if(Number(currentPlayer?.base_level||1)<definition.requiredBaseLevel)return json({error:"Для исследования требуется более высокий уровень базы."},409);
+    const current=await env.DB.prepare("SELECT level FROM player_technologies WHERE telegram_id=? AND technology_id=?").bind(id,technologyId).first();
+    const level=Number(current?.level||0);if(level>=3)return json({error:"Технология уже улучшена до максимума."},409);
+    const next=level+1,cost=definition.costs[level],nonce=crypto.randomUUID(),eventKey="technology-upgrade:"+technologyId+":"+next;
+    const statements=[
+     env.DB.prepare("UPDATE players SET coins=coins-?,purchase_nonce=? WHERE telegram_id=? AND coins>=?").bind(cost,nonce,id,cost),
+     env.DB.prepare("INSERT OR IGNORE INTO player_technologies(telegram_id,technology_id,level,updated_at) SELECT ?,?,0,unixepoch() WHERE EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(id,technologyId,id,nonce),
+     env.DB.prepare("UPDATE player_technologies SET level=level+1,updated_at=unixepoch() WHERE telegram_id=? AND technology_id=? AND level=? AND EXISTS(SELECT 1 FROM players WHERE telegram_id=? AND purchase_nonce=?)").bind(id,technologyId,level,id,nonce),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'technology_upgrade','coins',?,? WHERE changes()>0").bind(id,-cost,technologyId+':level-'+next)
+    ];
+    if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json) SELECT ?,?,'technology_upgrade',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'technology_upgraded',?,json_object('technology_id',?,'level',?,'coins_spent',?) WHERE changes()>0").bind(id,eventKey,next,technologyId,next,cost));
+    const result=await env.DB.batch(statements);
+    if(!result[0]?.meta?.changes||!result[2]?.meta?.changes)return json({error:"Недостаточно Coins или исследование уже изменилось."},409);
+    if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1")await recordSnapshotProgress(env,id,eventKey,"technology_upgraded",next,{technology_id:technologyId,level:next,coins_spent:cost});
     return json(await player(env,u));
    }
    if(url.pathname==="/api/miner/upgrade"&&req.method==="POST"){

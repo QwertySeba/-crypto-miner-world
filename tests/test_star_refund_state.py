@@ -39,7 +39,7 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertIn("purchaseIncomePerHour", worker)
         self.assertIn("purchasePaybackHours", worker)
         self.assertIn("saleRefund:Math.floor(price*0.25)", worker)
-        self.assertIn("Number(x.upgrade_level||0)*1.5", worker)
+        self.assertIn("mi.upgrade_level*3", worker)
         self.assertIn("2:1.10,3:1.25,4:1.45,5:1.70", worker)
         self.assertIn("Доход за час:", app)
         self.assertIn("Окупаемость:", app)

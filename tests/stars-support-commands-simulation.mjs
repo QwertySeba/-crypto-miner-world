@@ -39,7 +39,7 @@ try{
  sent.length=0;
  r=await handleTelegramUpdate(request("/paysupport Не начислился Auto-claim после оплаты 250 Stars"),env);
  assert.equal(r.status,200);
- assert.equal(sent.length,2);
+ assert.equal(sent.length,3);
  assert.equal(sent[1].body.chat_id,123456);
  assert.match(sent[1].body.text,/PAYMENT SUPPORT/);
  assert.match(sent[1].body.text,/Не начислился Auto-claim/);

@@ -80,7 +80,9 @@ class ConcurrencyGuardTests(unittest.TestCase):
             con.close()
 
     def test_worker_contains_atomic_star_duplicate_guard(self):
-        self.assertIn('latestPayment?.status==="paid"&&String(latestPayment.charge_id||"")===String(charge)', WORKER)
+        self.assertIn("async function refundStarChargeOnce", WORKER)
+        self.assertIn("star_payment_charges WHERE charge_id=?", WORKER)
+        self.assertIn("status===\"granted\"", WORKER)
 
     def test_worker_requires_purchase_idempotency_key(self):
         self.assertIn('body.idempotency_key', WORKER)

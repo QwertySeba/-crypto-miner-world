@@ -112,92 +112,115 @@ async function refundStarPaymentOnce(env,payload,id,charge){
   throw error;
  }
 }
+
+async function refundStarChargeOnce(env,chargeId,payload,id,paymentId){
+ const now=Math.floor(Date.now()/1000),leaseUntil=now+90;
+ const claim=await env.DB.prepare("UPDATE star_payment_charges SET status='refund_pending',refund_attempts=refund_attempts+1,refund_locked_until=?,refund_last_error=NULL WHERE charge_id=? AND payload=? AND telegram_id=? AND (status='received' OR (status='refund_pending' AND COALESCE(refund_locked_until,0)<=?))").bind(leaseUntil,chargeId,payload,id,now).run();
+ if(!claim.meta?.changes){
+  const state=await env.DB.prepare("SELECT status,refund_locked_until FROM star_payment_charges WHERE charge_id=?").bind(chargeId).first();
+  return {status:state?.status||"missing",lockedUntil:Number(state?.refund_locked_until||0),claimed:false};
+ }
+ try{
+  await telegramApi(env,"refundStarPayment",{user_id:Number(id),telegram_payment_charge_id:chargeId});
+  await env.DB.batch([
+   env.DB.prepare("UPDATE star_payment_charges SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP),refund_locked_until=NULL,refund_last_error=NULL WHERE charge_id=? AND status='refund_pending' AND refund_locked_until=?").bind(chargeId,leaseUntil),
+   env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT telegram_id,'refund','stars',amount,'stars-refund:'||charge_id FROM star_payment_charges WHERE charge_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0 AND NOT EXISTS(SELECT 1 FROM transactions WHERE asset='stars' AND reference='stars-refund:'||?)").bind(chargeId,chargeId),
+   env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP) WHERE id=? AND ? IS NOT NULL AND status='pending' AND NOT EXISTS(SELECT 1 FROM star_payment_charges WHERE payment_id=? AND status='granted')").bind(paymentId,paymentId,paymentId)
+  ]);
+  return {status:"refunded",claimed:true};
+ }catch(error){
+  const message=String(error?.message||error);
+  if(message.includes("CHARGE_ALREADY_REFUNDED")){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE star_payment_charges SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP),refund_locked_until=NULL,refund_last_error=NULL WHERE charge_id=? AND status='refund_pending' AND refund_locked_until=?").bind(chargeId,leaseUntil),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT telegram_id,'refund','stars',amount,'stars-refund:'||charge_id FROM star_payment_charges WHERE charge_id=? AND status='refunded' AND refunded_at IS NOT NULL AND changes()>0 AND NOT EXISTS(SELECT 1 FROM transactions WHERE asset='stars' AND reference='stars-refund:'||?)").bind(chargeId,chargeId),
+    env.DB.prepare("UPDATE star_payments SET status='refunded',refunded_at=COALESCE(refunded_at,CURRENT_TIMESTAMP) WHERE id=? AND ? IS NOT NULL AND status='pending' AND NOT EXISTS(SELECT 1 FROM star_payment_charges WHERE payment_id=? AND status='granted')").bind(paymentId,paymentId,paymentId)
+   ]);
+   return {status:"refunded",claimed:true,alreadyRefunded:true};
+  }
+  await env.DB.prepare("UPDATE star_payment_charges SET refund_locked_until=NULL,refund_last_error=? WHERE charge_id=? AND status='refund_pending' AND refund_locked_until=?").bind(message.slice(0,500),chargeId,leaseUntil).run();
+  throw error;
+ }
+}
+
 async function handleTelegramUpdate(req,env){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
  const update=await req.json();
  if(update.pre_checkout_query){
   const q=update.pre_checkout_query,payload=String(q.invoice_payload||"");
-  const payment=await env.DB.prepare("SELECT telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
-  const valid=payment&&payment.status==="pending"&&payment.currency==="XTR"&&String(payment.telegram_id)===String(q.from.id)&&Number(q.total_amount)===Number(payment.amount)&&q.currency==="XTR";
-  await telegramApi(env,"answerPreCheckoutQuery",{pre_checkout_query_id:q.id,ok:!!valid,error_message:valid?undefined:"Платёж не прошёл проверку. Создайте новый счёт."});
+  const payment=await env.DB.prepare("SELECT s.id,s.telegram_id,s.amount,s.currency,s.status,p.auto_claim FROM star_payments s JOIN players p ON p.telegram_id=s.telegram_id WHERE s.payload=?").bind(payload).first();
+  let valid=!!(payment&&payment.status==="pending"&&payment.currency==="XTR"&&String(payment.telegram_id)===String(q.from.id)&&Number(q.total_amount)===Number(payment.amount)&&q.currency==="XTR");
+  if(valid&&payload.startsWith("autoclaim:"))valid=Number(payment.amount)===250&&Number(payment.auto_claim)===0;
+  else if(valid&&payload.startsWith("miner:")){
+   const minerId=payload.split(":")[1],prices={"pixel-miner-1":50,"pixel-miner-rare":150,"pixel-miner-epic":350,"pixel-miner-legendary":700,"pixel-miner-mythic":1400};
+   const miner=await env.DB.prepare("SELECT id,max_per_player FROM miners WHERE id=?").bind(minerId).first();
+   const inv=await env.DB.prepare("SELECT COALESCE(SUM(quantity),0) total,COALESCE(MAX(CASE WHEN miner_id=? THEN quantity END),0) quantity FROM inventory WHERE telegram_id=?").bind(minerId,String(q.from.id)).first();
+   valid=!!(miner&&prices[minerId]===Number(payment.amount)&&Number(inv?.total||0)<10&&Number(inv?.quantity||0)<Number(miner.max_per_player));
+  }else if(valid)valid=false;
+  await telegramApi(env,"answerPreCheckoutQuery",{pre_checkout_query_id:q.id,ok:!!valid,error_message:valid?undefined:"Платёж больше недоступен. Создайте новый счёт."});
   return json({ok:true});
  }
  const msg=update.message,sp=msg?.successful_payment;
  if(sp){
   const payload=String(sp.invoice_payload||""),id=String(msg.from?.id||""),charge=String(sp.telegram_payment_charge_id||"");
   if(sp.currency!=="XTR"||!id||!charge)return json({ok:true});
-  const payment=await env.DB.prepare("SELECT id,telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
-  if(!payment||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
-  if(payment.status==="refund_pending"&&(payload.startsWith("miner:")||payload.startsWith("autoclaim:"))){
-   try{const retry=await refundStarPaymentOnce(env,payload,id,charge);return retry.status==="refunded"?json({ok:true}):json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500)}
-   catch(error){console.error("miner_stars_refund_retry_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Повтор возврата Stars не завершён."},500)}
+  const payment=await env.DB.prepare("SELECT id,telegram_id,amount,currency,status,charge_id FROM star_payments WHERE payload=?").bind(payload).first();
+  const validPayment=!!(payment&&String(payment.telegram_id)===id&&Number(payment.amount)===Number(sp.total_amount)&&payment.currency==="XTR");
+  const paymentId=validPayment?payment.id:null;
+  await env.DB.prepare("INSERT OR IGNORE INTO star_payment_charges(payment_id,payload,telegram_id,charge_id,amount,currency,status) VALUES(?,?,?,?,?,?,'received')").bind(paymentId,payload,id,charge,Number(sp.total_amount),String(sp.currency)).run();
+  const chargeRow=await env.DB.prepare("SELECT payment_id,payload,telegram_id,charge_id,amount,currency,status FROM star_payment_charges WHERE charge_id=?").bind(charge).first();
+  if(!chargeRow||chargeRow.payload!==payload||String(chargeRow.telegram_id)!==id||Number(chargeRow.amount)!==Number(sp.total_amount)||chargeRow.currency!=="XTR"){
+   console.error("stars_charge_identity_conflict",JSON.stringify({charge,payload}));
+   return json({ok:true});
   }
-  if(payment.status!=="pending")return json({ok:true});
-  if(payload.startsWith("autoclaim:")){
-   // Only the first pending Auto-claim invoice may grant the lifetime entitlement.
-   // Competing invoices are refunded instead of charging twice for one entitlement.
-   const activated=await env.DB.batch([
-    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND auto_claim=0 AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='pending' AND amount=250 AND currency='XTR')").bind(id,payload,id),
-    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND changes()>0").bind(charge,payload,id),
-    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',-250,? WHERE changes()>0").bind(id,payload)
-   ]);
-   if(!activated[0]?.meta?.changes){
-    const current=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
-    if(current?.status==="paid"&&current.charge_id===charge)return json({ok:true});
-    try{
-     const refund=await refundStarPaymentOnce(env,payload,id,charge);
-     return refund.status==="refunded"?json({ok:true}):json({error:"Повторный счёт Auto-claim ожидает возврата Stars."},500);
-    }catch(error){
-     console.error("autoclaim_duplicate_refund_failed",JSON.stringify({payload,error:String(error?.message||error)}));
-     return json({error:"Не удалось завершить возврат повторного счёта Auto-claim."},500);
-    }
+  if(chargeRow.status==="granted"||chargeRow.status==="refunded")return json({ok:true});
+  const refundCharge=async reason=>{
+   try{
+    const result=await refundStarChargeOnce(env,charge,payload,id,chargeRow.payment_id);
+    return result.status==="refunded"||result.status==="granted"?json({ok:true}):json({error:reason||"Возврат Stars ожидает повторной обработки."},500);
+   }catch(error){
+    console.error("stars_charge_refund_failed",JSON.stringify({charge,payload,error:String(error?.message||error)}));
+    return json({error:reason||"Не удалось вернуть Stars. Ожидается повторная обработка платежа."},500);
    }
-   if(!activated[1]?.meta?.changes)return json({error:"Не удалось подтвердить покупку Auto-claim. Требуется проверка."},500);
+  };
+  if(chargeRow.status==="refund_pending")return refundCharge("Возврат Stars ещё обрабатывается.");
+  if(!validPayment||payment.status!=="pending")return refundCharge("Повторный или недействительный платёж возвращается.");
+  if(payload.startsWith("autoclaim:")){
+   const activated=await env.DB.batch([
+    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND auto_claim=0 AND EXISTS(SELECT 1 FROM star_payments WHERE id=? AND telegram_id=? AND status='pending' AND amount=250 AND currency='XTR') AND EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='received')").bind(id,payment.id,id,charge),
+    env.DB.prepare("UPDATE star_payment_charges SET status='granted',paid_at=CURRENT_TIMESTAMP WHERE charge_id=? AND status='received' AND changes()>0").bind(charge),
+    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=COALESCE(charge_id,?),paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP) WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='granted')").bind(charge,payment.id,charge),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',-250,? WHERE EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='granted') AND NOT EXISTS(SELECT 1 FROM transactions WHERE asset='stars' AND reference=?)").bind(id,"stars-purchase:"+charge,charge,"stars-purchase:"+charge)
+   ]);
+   if(!activated[0]?.meta?.changes||!activated[1]?.meta?.changes||!activated[2]?.meta?.changes)return refundCharge("Auto-claim уже активирован или счёт недействителен; повторный платёж возвращается.");
    return json({ok:true});
   }
   if(payload.startsWith("miner:")){
    const minerId=payload.split(":")[1],miner=await env.DB.prepare("SELECT id,max_per_player FROM miners WHERE id=?").bind(minerId).first();
-   if(!miner){
-    try{const refund=await refundStarPaymentOnce(env,payload,id,charge);return refund.status==="refunded"?json({ok:true}):json({error:"Возврат Stars ожидает повторной обработки."},500)}
-    catch(error){console.error("miner_stars_unknown_item_refund_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Не удалось вернуть Stars за неизвестный товар."},500)}
-   }
-   // Settle the old farm rate before the new miner becomes active.
+   if(!miner)return refundCharge("Неизвестный майнер; Stars возвращаются.");
    await processMiningCycle(env,id);await settleMiningBeforeEquipmentChange(env,id);
    await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,?,0)").bind(id,minerId).run();
-   // Grant equipment, mark the Stars payment paid and write its ledger entry atomically.
-   const eventKey="miner-purchase-stars:"+payload,statements=[
-    env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND quantity<? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='pending' AND amount=? AND currency='XTR')").bind(id,minerId,miner.max_per_player,id,payload,id,Number(payment.amount)),
+   const eventKey="miner-purchase-stars:"+charge,statements=[
+    env.DB.prepare("UPDATE inventory SET quantity=quantity+1 WHERE telegram_id=? AND miner_id=? AND quantity<? AND (SELECT COALESCE(SUM(quantity),0) FROM inventory WHERE telegram_id=?)<10 AND EXISTS(SELECT 1 FROM star_payments WHERE id=? AND telegram_id=? AND status='pending' AND amount=? AND currency='XTR') AND EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='received')").bind(id,minerId,miner.max_per_player,id,payment.id,id,Number(payment.amount),charge),
     env.DB.prepare("INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT ?,?,0 WHERE changes()>0").bind(id,minerId),
-    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND changes()>0 AND EXISTS(SELECT 1 FROM miner_instances WHERE telegram_id=? AND miner_id=?)").bind(charge,payload,id,id,minerId),
-    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',?,? WHERE changes()>0").bind(id,-Number(payment.amount),minerId)
+    env.DB.prepare("UPDATE star_payment_charges SET status='granted',paid_at=CURRENT_TIMESTAMP WHERE charge_id=? AND status='received' AND changes()>0").bind(charge),
+    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=COALESCE(charge_id,?),paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP) WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='granted')").bind(charge,payment.id,charge),
+    env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',?,? WHERE EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='granted') AND NOT EXISTS(SELECT 1 FROM transactions WHERE asset='stars' AND reference=?)").bind(id,-Number(payment.amount),"stars-purchase:"+charge,charge,"stars-purchase:"+charge)
    ];
-   if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'miner_purchase_stars',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'miner_purchased_stars',1,json_object('miner_id',?,'stars',?),'miner_purchase',1 WHERE changes()>0").bind(id,eventKey,minerId,Number(payment.amount)));
+   if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'miner_purchase_stars',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),0,'miner_purchased_stars',1,json_object('miner_id',?,'stars',?),'miner_purchase',1 WHERE EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id=? AND status='granted')").bind(id,eventKey,minerId,Number(payment.amount),charge));
    const granted=await env.DB.batch(statements);
-   if(!granted[0]?.meta?.changes){
-    // A duplicate Telegram webhook for the same successful charge must never trigger a refund.
-    const latestPayment=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
-    if(latestPayment?.status==="paid"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
-    if(latestPayment?.status==="refunded"&&String(latestPayment.charge_id||"")===String(charge))return json({ok:true});
-    // Claim a short lease before calling Telegram so duplicate webhook deliveries cannot issue parallel refunds.
-    try{
-     const refund=await refundStarPaymentOnce(env,payload,id,charge);
-     if(refund.status!=="refunded")return json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500);
-    }catch(e){
-     console.error("miner_stars_refund_failed",JSON.stringify({payload,error:String(e?.message||e)}));
-     return json({error:"Не удалось вернуть Stars. Ожидается повторная обработка платежа."},500);
-    }
-    return json({ok:true});
-   }
+   if(!granted[0]?.meta?.changes||!granted[1]?.meta?.changes||!granted[2]?.meta?.changes)return refundCharge("Покупка не может быть выполнена; Stars возвращаются.");
    if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
     await recordReferralContribution(env,id,eventKey,"miner_purchase",1);
     await recordSnapshotProgress(env,id,eventKey,"miner_purchased_stars",1,{miner_id:minerId,stars:Number(payment.amount)});
    }
+   return json({ok:true});
   }
+  return refundCharge("Неизвестный тип счёта; Stars возвращаются.");
  }
  return json({ok:true});
 }
-
 function progression(xp){
  const value=Math.max(0,Number(xp)||0),level=Math.min(100,Math.floor(Math.sqrt(value/100))+1),base=100*(level-1)*(level-1),next=level>=100?base:100*level*level;
  const rank=level>=80?"Легенда":level>=50?"Мастер":level>=30?"Эксперт":level>=15?"Инженер":level>=5?"Майнер":"Новичок";

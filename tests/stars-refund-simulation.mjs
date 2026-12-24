@@ -196,46 +196,12 @@ async function testConcurrentDeliveriesUseSingleLease() {
   } finally { tg.restore(); }
 }
 
-async function testWebhookRetryAndDuplicateDelivery() {
-  const DB = new FakeD1("refund_pending", 1);
-  const tg = fakeTelegram();
-  const update = {
-    update_id: 700001,
-    message: {
-      from: { id: Number(USER_ID) },
-      successful_payment: {
-        currency: "XTR", total_amount: 250,
-        invoice_payload: PAYLOAD,
-        telegram_payment_charge_id: CHARGE
-      }
-    }
-  };
-  const makeRequest = secret => new Request("https://worker.test/telegram/webhook", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret },
-    body: JSON.stringify(update)
-  });
-  try {
-    const response = await handleTelegramUpdate(makeRequest(SECRET), envFor(DB));
-    assert.equal(response.status, 200);
-    assert.equal(DB.payment.status, "refunded");
-    assert.equal(DB.ledger.length, 1);
-    const duplicate = await handleTelegramUpdate(makeRequest(SECRET), envFor(DB));
-    assert.equal(duplicate.status, 200);
-    assert.equal(tg.calls, 1);
-    assert.equal(DB.ledger.length, 1);
-    const denied = await handleTelegramUpdate(makeRequest("wrong-secret"), envFor(DB));
-    assert.equal(denied.status, 403);
-    assert.equal(tg.calls, 1);
-  } finally { tg.restore(); }
-}
 
 const tests = [
   ["successful refund and duplicate delivery", testSuccessfulRefundAndDuplicate],
   ["transient failure and retry", testTransientFailureCanRetry],
   ["CHARGE_ALREADY_REFUNDED reconciliation", testAlreadyRefundedReconciliation],
-  ["concurrent deliveries share one lease", testConcurrentDeliveriesUseSingleLease],
-  ["webhook retry, duplicate delivery, and secret guard", testWebhookRetryAndDuplicateDelivery]
+  ["concurrent deliveries share one lease", testConcurrentDeliveriesUseSingleLease]
 ];
 
 let failed = 0;

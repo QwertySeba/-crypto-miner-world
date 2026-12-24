@@ -34,6 +34,8 @@ class ProductionIntegrityTests(unittest.TestCase):
     def test_weekly_and_monthly_prize_pools_match_server_payouts(self):
         for label in ("НЕДЕЛЬНЫЙ ПРИЗОВОЙ ФОНД", "ПРИЗОВОЙ ФОНД МЕСЯЦА"):
             self.assertRegex(self.html, re.escape(label) + r"[\s\S]{0,100}?5\s?000\s*<small>COINS</small>")
+        self.assertEqual(self.html.count("🥇 2 500 · 🥈 1 500 · 🥉 1 000"), 2)
+        self.assertNotIn("🥇 25 000 · 🥈 15 000 · 🥉 10 000", self.html)
         self.assertNotRegex(self.html, r"(?:НЕДЕЛЬНЫЙ ПРИЗОВОЙ ФОНД|ПРИЗОВОЙ ФОНД МЕСЯЦА)[\s\S]{0,100}?50\s?000")
 
     def test_referral_docs_use_current_bot_and_activity_events(self):

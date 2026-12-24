@@ -580,7 +580,7 @@ export default{async fetch(req,env){
     const payload="autoclaim:"+id+":"+crypto.randomUUID();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
-    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Условия использования и покупок"},{command:"paysupport",description:"Поддержка по оплатам"}]});
+    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}],provider_token:""});
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status,terms_version,terms_accepted_at) VALUES(?,?,250,'XTR','pending',?,CURRENT_TIMESTAMP)").bind(id,payload,PAYMENT_TERMS_VERSION).run();
     return json({success:true,invoiceUrl});
@@ -598,7 +598,7 @@ export default{async fetch(req,env){
     const payload="miner:"+minerId+":"+id+":"+crypto.randomUUID();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
-    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Условия использования и покупок"},{command:"paysupport",description:"Поддержка по оплатам"}]});
+    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Покупка "+minerId,description:"Майнер будет установлен на вашу ферму после подтверждения оплаты.",payload,currency:"XTR",prices:[{label:minerId+" · Mining farm",amount}],provider_token:""});
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status,terms_version,terms_accepted_at) VALUES(?,?,?,'XTR','pending',?,CURRENT_TIMESTAMP)").bind(id,payload,amount,PAYMENT_TERMS_VERSION).run();
     return json({success:true,invoiceUrl,amount});

@@ -26,6 +26,7 @@ jobs:
         run: |
           node tests/stars-refund-simulation.mjs
           node tests/stars-multi-charge-simulation.mjs
+          node tests/stars-support-commands-simulation.mjs
       - name: Validate Worker JavaScript
         run: node --check worker.js
       - name: Validate Mini App JavaScript

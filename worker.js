@@ -178,7 +178,7 @@ async function handleTelegramUpdate(req,env){
   const refundCharge=async reason=>{
    try{
     const result=await refundStarChargeOnce(env,charge,payload,id,chargeRow.payment_id);
-    return result.status==="refunded"?json({ok:true}):json({error:reason||"Возврат Stars ожидает повторной обработки."},500);
+    return result.status==="refunded"||result.status==="granted"?json({ok:true}):json({error:reason||"Возврат Stars ожидает повторной обработки."},500);
    }catch(error){
     console.error("stars_charge_refund_failed",JSON.stringify({charge,payload,error:String(error?.message||error)}));
     return json({error:reason||"Не удалось вернуть Stars. Ожидается повторная обработка платежа."},500);

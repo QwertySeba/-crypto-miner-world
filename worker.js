@@ -169,30 +169,33 @@ async function handleTelegramUpdate(req,env){
  const incoming=update.message;
  if(incoming?.text&&incoming.chat?.type==="private"){
   const rawText=String(incoming.text).trim(),command=(rawText.split(/\s+/)[0]||"").split("@")[0].toLowerCase();
+  if(command==="/terms"||command==="/paysupport"){
+   await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
+   const language=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(String(incoming.from?.id||"")).first(),en=language?.language==="en";
   if(command==="/terms"){
-   const language=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(String(incoming.from?.id||"")).first();
-   await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:paymentTermsText(language?.language==="en"?"en":"ru"),disable_web_page_preview:true});
+   await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:paymentTermsText(en?"en":"ru"),disable_web_page_preview:true});
    return json({ok:true});
   }
   if(command==="/paysupport"){
    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\d+$/.test(x));
    const details=rawText.replace(/^\/paysupport(?:@\w+)?/i,"").trim().slice(0,1500);
    if(!admins.length){
-    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:"Поддержка по оплатам временно не настроена. Попробуйте позже."});
+    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:en?"Payment support is temporarily unavailable. Please try again later.":"Поддержка по оплатам временно не настроена. Попробуйте позже."});
     return json({ok:true});
    }
    if(details){
-    const ticket=crypto.randomUUID().slice(0,8),username=incoming.from?.username?"@"+incoming.from.username:"не указан";
+    const ticket=crypto.randomUUID().slice(0,8),username=incoming.from?.username?"@"+incoming.from.username:(en?"not provided":"не указан");
     const text="CRYPTO MINER WORLD · PAYMENT SUPPORT\nTicket: "+ticket+"\nUser ID: "+String(incoming.from.id)+"\nUsername: "+username+"\n\n"+details;
     let sent=0;
     for(const admin of admins){try{await telegramApi(env,"sendMessage",{chat_id:Number(admin),text});sent++}catch(error){console.error("payment_support_forward_failed",JSON.stringify({ticket,admin,error:String(error?.message||error)}))}}
-    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:sent?"Запрос передан администратору. Номер обращения: "+ticket:"Не удалось передать запрос. Попробуйте позже или напишите администратору."});
+    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:sent?(en?"Your request was sent to the administrator. Ticket: ":"Запрос передан администратору. Номер обращения: ")+ticket:(en?"Could not forward the request. Please try again later or contact an administrator.":"Не удалось передать запрос. Попробуйте позже или напишите администратору.")});
     return json({ok:true});
    }
-   const links=admins.map((admin,i)=>'<a href="tg://user?id='+admin+'">Администратор '+(i+1)+'</a>').join("\n");
-   const message="Поддержка по покупкам Crypto Miner World\n\nНапишите администратору и укажите дату, покупку, сумму Stars и описание проблемы.\nНе отправляйте пароли или коды входа.\n\nВажно: Telegram Support не может решать вопросы покупок, сделанных через этого бота.\n\n"+links+"\n\nМожно также отправить описание одним сообщением: /paysupport <описание>";
+   const label=en?"Administrator ":"Администратор ",links=admins.map((admin,i)=>'<a href="tg://user?id='+admin+'">'+label+(i+1)+'</a>').join("\n");
+   const message=en?"Crypto Miner World payment support\n\nContact an administrator and include the date, purchase, Stars amount and a description of the issue.\nDo not send passwords or login codes.\n\nImportant: Telegram Support cannot resolve purchases made through this bot.\n\n"+links+"\n\nYou can also send the issue in one message: /paysupport <description>":"Поддержка по покупкам Crypto Miner World\n\nНапишите администратору и укажите дату, покупку, сумму Stars и описание проблемы.\nНе отправляйте пароли или коды входа.\n\nВажно: Telegram Support не может решать вопросы покупок, сделанных через этого бота.\n\n"+links+"\n\nМожно также отправить описание одним сообщением: /paysupport <описание>";
    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:message,parse_mode:"HTML",disable_web_page_preview:true});
    return json({ok:true});
+  }
   }
  }
  if(update.pre_checkout_query){
@@ -577,7 +580,7 @@ export default{async fetch(req,env){
     const payload="autoclaim:"+id+":"+crypto.randomUUID();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
-    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Условия использования и покупок"},{command:"paysupport",description:"Поддержка по оплатам"}]});
+    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}],provider_token:""});
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status,terms_version,terms_accepted_at) VALUES(?,?,250,'XTR','pending',?,CURRENT_TIMESTAMP)").bind(id,payload,PAYMENT_TERMS_VERSION).run();
     return json({success:true,invoiceUrl});
@@ -595,7 +598,7 @@ export default{async fetch(req,env){
     const payload="miner:"+minerId+":"+id+":"+crypto.randomUUID();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
-    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Условия использования и покупок"},{command:"paysupport",description:"Поддержка по оплатам"}]});
+    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Покупка "+minerId,description:"Майнер будет установлен на вашу ферму после подтверждения оплаты.",payload,currency:"XTR",prices:[{label:minerId+" · Mining farm",amount}],provider_token:""});
     await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status,terms_version,terms_accepted_at) VALUES(?,?,?,'XTR','pending',?,CURRENT_TIMESTAMP)").bind(id,payload,amount,PAYMENT_TERMS_VERSION).run();
     return json({success:true,invoiceUrl,amount});

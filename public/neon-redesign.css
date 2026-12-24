@@ -1,0 +1,45 @@
+/* Structural neon dashboard redesign — December 2026 */
+:root{--neo:#52e8e2;--neo2:#38b9ff;--ink:#071219;--panel:#0d1d27;--line:rgba(91,226,229,.2);--muted:#91aeb8}
+body{background:radial-gradient(ellipse at 50% -18%,#153d4a 0,#091821 44%,#050d13 100%)}
+.app{max-width:560px;padding:14px 14px 112px}
+.farm-dashboard{display:grid;gap:15px}
+.mining-hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(112px,.65fr);align-items:stretch;gap:8px;min-height:218px;margin:18px 0 2px;padding:20px 17px;border:1px solid rgba(76,226,223,.3);border-radius:22px;background:linear-gradient(132deg,rgba(17,54,63,.98),rgba(7,22,32,.98) 66%,rgba(10,39,52,.98));box-shadow:0 16px 42px #0008,inset 0 1px #b8ffff12;overflow:hidden}
+.mining-hero-copy{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.mining-hero h1{font-size:clamp(23px,6vw,30px);line-height:1.05;letter-spacing:-1.1px;margin:10px 0}
+.mining-hero h1 em{color:var(--neo);text-shadow:0 0 22px #4de8e655}
+.mining-hero p{font-size:11px;line-height:1.55;color:#a8c0c8;max-width:290px}
+.mining-hero-art{align-self:center;justify-self:center;position:relative;width:112px;height:136px;display:grid;place-items:center;font-size:66px;color:#7af4ec;filter:drop-shadow(0 0 18px #3de5e5aa);background:radial-gradient(ellipse,#38d9db28,transparent 68%)}
+.mining-hero-art:before{content:"";position:absolute;inset:12px 4px;border:1px solid #65e9e755;border-radius:20px;transform:rotate(12deg);box-shadow:inset 0 0 25px #35d4d422,0 0 24px #35d4d422}
+.mining-hero-art span{position:absolute;right:4px;top:15px;font-size:24px}.mining-hero-art i{position:absolute;bottom:12px;left:8px;font-size:18px;font-style:normal}
+.mining-hero-level{display:flex;justify-content:space-between;align-items:center;margin-top:13px;font-size:9px;color:#a4c4ca;letter-spacing:1px}
+.mining-hero-level b{font-size:17px;color:var(--neo)}
+.mining-hero-xp{height:5px;border-radius:9px;background:#1a3540;margin-top:7px;overflow:hidden}.mining-hero-xp i{display:block;height:100%;background:linear-gradient(90deg,var(--neo2),var(--neo));box-shadow:0 0 12px var(--neo)}
+.mining-hero-xp-meta{display:flex;justify-content:space-between;gap:8px;margin-top:5px;color:#85a6b0;font-size:8px}
+.section-title{margin:8px 2px 2px;color:#c2dce0;font-size:10px;letter-spacing:1.4px}
+.online{color:#5df0bc}
+.room{height:228px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 50% 42%,#1d4b54 0,#102d38 48%,#091821 100%);box-shadow:inset 0 0 55px #4ce8e51a,0 14px 30px #0005}
+.rack{filter:drop-shadow(0 0 15px #43dfe455)}
+.rack-top{color:#9fe9e6}
+.slot{border-color:#39747b;background:linear-gradient(145deg,#173b45,#0b202a);color:#65e8e3}
+.slot.filled{box-shadow:0 0 13px #40e6dc55,inset 0 0 14px #40e6dc22}
+.earnings,.mining-cycle-card,.base-upgrade-card,.technology-card{border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#102630,#091820);box-shadow:0 12px 28px #0004}
+.earnings{padding:17px 18px}.earnings b{font-size:27px;color:var(--neo);text-shadow:0 0 18px #4de8e544}
+.mining-cycle-card{padding:17px}.mining-timer{color:#75f0e9;text-shadow:0 0 18px #4de8e555;font-variant-numeric:tabular-nums}
+.miner-card.miner-product-card{display:grid;gap:13px;padding:14px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#122b35,#091820);box-shadow:0 12px 26px #0005}
+.miner-product-top{display:grid;grid-template-columns:76px minmax(0,1fr) auto;align-items:center;gap:11px}
+.miner-product-art{width:76px;height:76px;display:grid;place-items:center;border:1px solid #3c9294;border-radius:15px;background:radial-gradient(circle,#23616a,#102a35 70%);box-shadow:inset 0 0 20px #4ce8e522}
+.miner-product-art>*{max-width:100%;max-height:100%}.miner-product-art .miner-art{transform:scale(.88)}
+.miner-product-top .miner-info{display:flex;flex-direction:column;gap:5px;min-width:0}
+.miner-product-top .miner-info>b{font-size:13px;line-height:1.2;color:#e5fbfb}
+.miner-product-top .miner-info small{font-size:9px;color:#91b0b8}
+.miner-product-price{text-align:right;white-space:nowrap}.miner-product-price small{display:block;font-size:7px;letter-spacing:1px;color:#8baab2}.miner-product-price b{font-size:13px;color:var(--neo)}.miner-product-price i{font-style:normal;color:#8db6bc}
+.miner-product-description{font-size:10px;line-height:1.45;color:#9bb7be}
+.miner-card .miner-yield{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0;padding:10px 0;border-top:1px solid #ffffff12;border-bottom:1px solid #ffffff12}
+.miner-yield>div{display:flex;flex-direction:column;gap:3px;min-width:0}.miner-yield>div small{font-size:7px;color:#8caab2;letter-spacing:.7px}.miner-yield>div b{font-size:12px;color:#d9ffff}.miner-yield>div span{font-size:8px;color:#7e9ca5}
+.miner-buy-row{display:grid;grid-template-columns:1fr auto;gap:8px}.miner-buy-row button{min-height:39px;border-radius:11px}
+.primary-btn{background:linear-gradient(100deg,#16b9bb,#36d6ce);color:#04191d;box-shadow:0 5px 16px #2dd8d044}
+.stars-buy-btn{border:1px solid #9a7a3c;background:#2c2415;color:#f5d48b;padding:0 12px}
+.base-upgrade-card,.technology-card{padding:15px}
+.bottom-nav{background:rgba(5,16,22,.94);border-top:1px solid var(--line);backdrop-filter:blur(18px)}
+.bottom-nav button.active{color:var(--neo);text-shadow:0 0 12px #45e8e655}
+@media(max-width:390px){.mining-hero{grid-template-columns:minmax(0,1fr) 92px;padding:16px 13px}.mining-hero-art{width:90px;font-size:55px}.miner-product-top{grid-template-columns:62px minmax(0,1fr);}.miner-product-art{width:62px;height:62px}.miner-product-price{grid-column:2;text-align:left}.miner-yield>div b{font-size:11px}}

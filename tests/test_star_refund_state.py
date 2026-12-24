@@ -11,7 +11,8 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertIn("status='refund_pending'", worker)
         self.assertIn("refund_locked_until", worker)
         self.assertIn("CHARGE_ALREADY_REFUNDED", worker)
-        self.assertIn("miner_stars_refund_retry_failed", worker)
+        self.assertIn("async function refundStarChargeOnce", worker)
+        self.assertIn("stars_charge_refund_failed", worker)
 
     def test_migration_is_additive_and_preserves_existing_payment_rows(self):
         migration = (ROOT / "migrations" / "0003_star_refund_state.sql").read_text(encoding="utf-8")
@@ -114,7 +115,8 @@ class StarsRefundReleaseTests(unittest.TestCase):
     def test_autoclaim_concurrent_invoices_grant_once_and_refund_competitor(self):
         worker = (ROOT / "worker.js").read_text(encoding="utf-8")
         self.assertIn("auto_claim=0 AND EXISTS(SELECT 1 FROM star_payments", worker)
-        self.assertIn("autoclaim_duplicate_refund_failed", worker)
+        self.assertIn("async function refundStarChargeOnce", worker)
+        self.assertIn("stars_charge_refund_failed", worker)
         self.assertIn('payload.startsWith("autoclaim:")', worker)
 
         db = sqlite3.connect(":memory:")
@@ -157,7 +159,7 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertIn("INSERT OR IGNORE INTO star_payment_charges", worker)
         self.assertIn("star_payment_charges WHERE charge_id=?", worker)
         self.assertIn('Number(payment.auto_claim)===0', worker)
-        self.assertIn("status='received'", migration)
+        self.assertIn("DEFAULT 'received'", migration)
         self.assertIn("FROM star_payments", migration)
 
         db = sqlite3.connect(":memory:")

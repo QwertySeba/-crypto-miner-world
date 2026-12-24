@@ -51,5 +51,13 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertNotIn("Pixel Tap", docs)
 
 
+
+    def test_api_errors_do_not_expose_internal_exception_details(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        self.assertIn('return json({error:"Внутренняя ошибка сервера",ray},500)', worker)
+        self.assertIn('return json({error:"Ошибка проверки Telegram",ray},500)', worker)
+        self.assertNotIn('return json({error:"Внутренняя ошибка сервера",detail,ray},500)', worker)
+        self.assertNotIn('detail:String(error?.message||error)', worker)
+
 if __name__ == "__main__":
     unittest.main()

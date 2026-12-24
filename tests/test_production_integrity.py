@@ -26,10 +26,13 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("mi.upgrade_level", sql)
         self.assertNotIn("inventory i", sql)
 
-    def test_monthly_referral_cron_is_declared_and_handled(self):
+    def test_monthly_referral_settlement_reuses_daily_cron_on_utc_month_start(self):
         crons = self.wrangler.get("triggers", {}).get("crons", [])
-        self.assertIn("0 0 1 * *", crons)
-        self.assertIn('if(event.cron==="0 0 1 * *")await settleMonthlyReferralRewards(env)', self.worker)
+        self.assertEqual(len(crons), 4)
+        self.assertIn("0 0 * * *", crons)
+        self.assertNotIn("0 0 1 * *", crons)
+        self.assertIn('if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env)', self.worker)
+        self.assertIn("INSERT OR IGNORE INTO monthly_referral_rewards", self.worker)
 
     def test_weekly_and_monthly_prize_pools_match_server_payouts(self):
         for label in ("НЕДЕЛЬНЫЙ ПРИЗОВОЙ ФОНД", "ПРИЗОВОЙ ФОНД МЕСЯЦА"):

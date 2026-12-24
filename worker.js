@@ -187,6 +187,27 @@ async function handleTelegramUpdate(req,env){
  const incoming=update.message;
  if(incoming?.text&&incoming.chat?.type==="private"){
   const rawText=String(incoming.text).trim(),command=(rawText.split(/\s+/)[0]||"").split("@")[0].toLowerCase();
+  if(command==="/start"){
+   const telegramId=String(incoming.from?.id||"");
+   const profile=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(telegramId).first();
+   const en=profile?.language==="en";
+   const appUrl="https://crypto-miner-world.muradguseinov500.workers.dev/";
+   try{
+    await telegramApi(env,"setMyCommands",{commands:[
+     {command:"start",description:"Open your mining farm / Открыть ферму"},
+     {command:"terms",description:"Terms / Условия покупки"},
+     {command:"paysupport",description:"Payment support / Поддержка"}
+    ]});
+   }catch(error){console.error("bot_commands_setup_failed",String(error?.message||error))}
+   try{
+    await telegramApi(env,"setChatMenuButton",{chat_id:incoming.chat.id,menu_button:{type:"web_app",text:en?"Open farm":"Открыть ферму",web_app:{url:appUrl}}});
+   }catch(error){console.error("bot_menu_setup_failed",String(error?.message||error))}
+   const welcome=en
+    ? "<b>CRYPTO MINER WORLD</b>\n\nWelcome to your mining platform. Build your farm, install miners, upgrade technology and earn Coins from equipment.\n\n<b>Your progress is saved</b> and linked to your Telegram account. Open the Mini App to continue."
+    : "<b>CRYPTO MINER WORLD</b>\n\nДобро пожаловать на майнинговую платформу! Развивай ферму, устанавливай майнеры, улучшай технологии и получай Coins за работу оборудования.\n\n<b>Твой прогресс сохраняется</b> и привязан к Telegram-аккаунту. Открой Mini App, чтобы продолжить.";
+   await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:welcome,parse_mode:"HTML",disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:en?"🚀 Open mining farm":"🚀 Открыть майнинг-ферму",web_app:{url:appUrl}}]]}});
+   return json({ok:true});
+  }
   if(command==="/terms"||command==="/paysupport"){
    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
    const language=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(String(incoming.from?.id||"")).first(),en=language?.language==="en";

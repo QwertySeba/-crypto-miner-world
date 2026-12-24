@@ -171,8 +171,7 @@ async function handleTelegramUpdate(req,env){
   const rawText=String(incoming.text).trim(),command=(rawText.split(/\s+/)[0]||"").split("@")[0].toLowerCase();
   if(command==="/terms"||command==="/paysupport"){
    await telegramApi(env,"setMyCommands",{commands:[{command:"terms",description:"Terms / Условия покупки"},{command:"paysupport",description:"Payment support / Поддержка"}]});
-  }
-  const language=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(String(incoming.from?.id||"")).first(),en=language?.language==="en";
+   const language=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(String(incoming.from?.id||"")).first(),en=language?.language==="en";
   if(command==="/terms"){
    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:paymentTermsText(en?"en":"ru"),disable_web_page_preview:true});
    return json({ok:true});
@@ -196,6 +195,7 @@ async function handleTelegramUpdate(req,env){
    const message=en?"Crypto Miner World payment support\n\nContact an administrator and include the date, purchase, Stars amount and a description of the issue.\nDo not send passwords or login codes.\n\nImportant: Telegram Support cannot resolve purchases made through this bot.\n\n"+links+"\n\nYou can also send the issue in one message: /paysupport <description>":"Поддержка по покупкам Crypto Miner World\n\nНапишите администратору и укажите дату, покупку, сумму Stars и описание проблемы.\nНе отправляйте пароли или коды входа.\n\nВажно: Telegram Support не может решать вопросы покупок, сделанных через этого бота.\n\n"+links+"\n\nМожно также отправить описание одним сообщением: /paysupport <описание>";
    await telegramApi(env,"sendMessage",{chat_id:incoming.chat.id,text:message,parse_mode:"HTML",disable_web_page_preview:true});
    return json({ok:true});
+  }
   }
  }
  if(update.pre_checkout_query){

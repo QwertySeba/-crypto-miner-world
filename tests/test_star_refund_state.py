@@ -220,6 +220,23 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='refund'").fetchone()[0], 1)
 
 
+
+    def test_scheduled_stars_refunds_and_invoice_creation_order(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        self.assertIn("async function drainStarPaymentRefunds", worker)
+        self.assertIn("await drainStarPaymentRefunds(env,10)", worker)
+        self.assertIn("status='refund_pending'", worker)
+
+        auto_start = worker.index('if(url.pathname==="/api/auto-claim/invoice"')
+        auto_invoice = worker.index('createInvoiceLink', auto_start)
+        auto_insert = worker.index('INSERT INTO star_payments', auto_start)
+        self.assertGreater(auto_insert, auto_invoice)
+
+        miner_start = worker.index('if(url.pathname==="/api/miner/invoice"')
+        miner_invoice = worker.index('createInvoiceLink', miner_start)
+        miner_insert = worker.index('INSERT INTO star_payments', miner_start)
+        self.assertGreater(miner_insert, miner_invoice)
+
 if __name__ == "__main__":
     unittest.main()
 

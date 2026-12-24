@@ -33,7 +33,7 @@ function openTermsConsent(){
   modal.onclick=event=>{if(event.target===modal)finish(false)};
  });
 }
-let state={base:{level:1,name:"Basic",nextCost:5000},coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,miningCycleStartedAt:0,miningCycleEndsAt:0,miningClaimableCoins:0,miningClaimReady:false,autoClaim:false,language:"ru",upgradeLevel:0,nextUpgradeCost:2500,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],socialTasks:[],sponsorTasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null,referrals:null};
+let state={base:{level:1,name:"Basic",nextCost:10000},coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,miningCycleStartedAt:0,miningCycleEndsAt:0,miningClaimableCoins:0,miningClaimReady:false,autoClaim:false,language:"ru",upgradeLevel:0,nextUpgradeCost:5000,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],socialTasks:[],sponsorTasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null,referrals:null};
 function notice(s){$("notice").textContent=s}
 function accruedBalance(){return Number(state.coins||0)}
 function minerArt(id,level=0){
@@ -82,7 +82,7 @@ function renderPlayerProfile(){
  const avatar=$("profileAvatar");if(p.photoUrl){avatar.innerHTML='<img src="'+p.photoUrl+'" alt="Аватар Telegram">'}else{avatar.textContent=(name.trim()[0]||"👤").toUpperCase()}
 }
 function renderBaseUpgrade(){
- const b=state.base||{level:1,nextCost:5000},level=Number(b.level||1),names=currentLanguage==="en"?["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"]:["Базовая","Неоновая лаборатория","Квантовая база","Ядро Титана","Галактическая империя"];
+ const b=state.base||{level:1,nextCost:10000},level=Number(b.level||1),names=currentLanguage==="en"?["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"]:["Базовая","Неоновая лаборатория","Квантовая база","Ядро Титана","Галактическая империя"];
  const descriptions=currentLanguage==="en"?["Starter mining room · 0% income bonus","Neon base · +10% farm income","Quantum base · +25% farm income","Titan Core · +45% farm income","Galactic base · +70% farm income"]:["Стартовая майнинг-комната · бонус дохода 0%","Неоновая база · бонус дохода фермы +10%","Квантовая база · бонус дохода фермы +25%","Ядро Титана · бонус дохода фермы +45%","Галактическая база · бонус дохода фермы +70%"];
  const el=$("baseUpgradeCard");if(!el)return;const basePayback=Number(b.upgradePaybackHours||0),basePaybackLabel=basePayback>0?(basePayback>=24?(basePayback/16).toFixed(1)+(currentLanguage==="en"?" days @ 16h/day":" дн. при 16 ч/день"):basePayback.toFixed(1)+(currentLanguage==="en"?" h to pay back":" ч. до окупаемости")):"";
  const room=document.querySelector(".room");if(room){room.classList.remove("base-level-1","base-level-2","base-level-3","base-level-4","base-level-5");room.classList.add("base-level-"+level)}

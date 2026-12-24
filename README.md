@@ -76,3 +76,8 @@ D1 database: `crypto-miner-world`. Схема и исторические дан
 ## Future referral token pool
 
 The future referral pool is separate from the fixed 500-token inviter and invitee bonuses for a qualified direct referral. The approved pool split is 70% for level 1 and 30% for level 2. The pool size, allocation formula within each level, and Snapshot date remain unannounced; no token allocation is calculated or promised by the current UI.
+
+
+## Proposed mining economy scale (approval required)
+
+A proposed 2x scale doubles miner purchase prices and hourly income, miner upgrade costs and per-level income bonus, and base upgrade costs. It leaves Stars prices, player Coins balances, miner inventory, base levels, and referral/task rewards unchanged. The price-to-income payback ratios remain unchanged. The change is not active until the data migration \`0006_mining_economy_scale_2x.sql\` is applied and the release is approved.

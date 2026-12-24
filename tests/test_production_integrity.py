@@ -1,4 +1,5 @@
 from pathlib import Path
+import sqlite3
 import re
 import tomllib
 import unittest
@@ -70,6 +71,43 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("referralPoolNote", html)
         self.assertIn("separate 70/30 pool", app)
         self.assertIn("No fixed 500-token bonus", app)
+
+
+    def test_proposed_two_x_mining_economy_migration_and_formulas(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        migration = (ROOT / "migrations" / "0006_mining_economy_scale_2x.sql").read_text(encoding="utf-8")
+        self.assertIn("mi.upgrade_level*3", worker)
+        self.assertIn("5000*(level+1)", worker)
+        self.assertIn("5000*(Number(current.upgrade_level)+1)", worker)
+        self.assertIn("{2:10000,3:30000,4:80000,5:200000}", worker)
+        self.assertIn("nextCost:10000", worker)
+        self.assertIn("nextUpgradeCost:5000", app)
+        self.assertIn("nextCost:10000", app)
+        self.assertNotIn("UPDATE players", migration)
+        self.assertNotIn("UPDATE transactions", migration)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE miners(id TEXT PRIMARY KEY,price INTEGER,income_per_hour INTEGER)")
+        old = [
+            ("pixel-miner-1",500,3),
+            ("pixel-miner-rare",2500,18),
+            ("pixel-miner-epic",8000,65),
+            ("pixel-miner-legendary",22000,200),
+            ("pixel-miner-mythic",45000,450),
+        ]
+        db.executemany("INSERT INTO miners VALUES(?,?,?)", old)
+        db.executescript(migration)
+        expected = [
+            ("pixel-miner-1",1000,6),
+            ("pixel-miner-rare",5000,36),
+            ("pixel-miner-epic",16000,130),
+            ("pixel-miner-legendary",44000,400),
+            ("pixel-miner-mythic",90000,900),
+        ]
+        self.assertEqual(db.execute("SELECT id,price,income_per_hour FROM miners ORDER BY price").fetchall(), expected)
+        db.executescript(migration)
+        self.assertEqual(db.execute("SELECT id,price,income_per_hour FROM miners ORDER BY price").fetchall(), expected)
 
 if __name__ == "__main__":
     unittest.main()

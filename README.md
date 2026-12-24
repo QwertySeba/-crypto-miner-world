@@ -93,3 +93,7 @@ The active 2x mining economy is live in production:
 Each miner can be upgraded individually up to level 5. Upgrade costs are 1,000 × (current level + 1) Coins; each level adds 3 Coins/hour and retains the existing +5 TH/s power bonus. Base upgrades cost 1,000 / 3,000 / 8,000 / 20,000 Coins for levels 2–5. Base income multipliers remain 1.00× / 1.10× / 1.25× / 1.45× / 1.70×.
 
 Telegram Stars prices are separate and unchanged. Existing player balances, equipment, upgrade levels, base levels, transactions, referrals and Snapshot history are preserved by economy releases.
+
+## Base technology research
+
+Three research branches are available for permanent Coins-only upgrades: Liquid Cooling (base level 1), Power Optimization (base level 2), and ASIC Firmware (base level 3). Each branch has three levels; every level adds +2% to the farm's hourly mining income. The maximum combined research bonus is +18%. Each branch costs 2,000 / 6,000 / 15,000 Coins for levels 1–3. Research does not use Telegram Stars and does not change miner inventory, TH/s power, or existing balances. Research upgrades settle the current mining cycle before the new bonus takes effect.

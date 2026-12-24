@@ -436,7 +436,7 @@ export default{async fetch(req,env){
     await settleWeeklyRewards(env);
     const current=await env.DB.prepare("SELECT strftime('%Y-W%W','now') week_key").first();
     let sql="";
-    if(type==="power")sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,COALESCE(SUM(i.quantity*(m.power+i.upgrade_level*5)),0) score FROM players p LEFT JOIN inventory i ON i.telegram_id=p.telegram_id LEFT JOIN miners m ON m.id=i.miner_id GROUP BY p.telegram_id), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";
+    if(type==="power")sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,COALESCE(SUM(m.power+mi.upgrade_level*5),0) score FROM players p LEFT JOIN miner_instances mi ON mi.telegram_id=p.telegram_id LEFT JOIN miners m ON m.id=mi.miner_id GROUP BY p.telegram_id), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";
     else if(type==="xp")sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,p.xp score FROM players p), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";
     else sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,COALESCE(SUM(e.amount),0) score FROM players p LEFT JOIN xp_events e ON e.telegram_id=p.telegram_id AND e.week_key=? GROUP BY p.telegram_id), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";
     const rows=type==="weekly"?await env.DB.prepare(sql).bind(current.week_key,id).all():await env.DB.prepare(sql).bind(id).all();
@@ -855,9 +855,12 @@ export default{async fetch(req,env){
    return json({error:"Маршрут не найден"},404);
   }catch(e){const detail=String(e?.message||e);const ray=req.headers.get("cf-ray")||null;console.error("api_handler_failed",JSON.stringify({path:url.pathname,ray,error:String(e?.stack||detail)}));return json({error:"Внутренняя ошибка сервера",detail,ray},500)}
  }
- if(url.pathname==="/"||url.pathname==="/index.html")return new Response(HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
- if(url.pathname==="/styles.css")return new Response(CSS,{headers:{"Content-Type":"text/css; charset=utf-8","Cache-Control":"no-store"}});
- if(url.pathname==="/app.js")return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
+ if(url.pathname==="/"||url.pathname==="/index.html"||url.pathname==="/styles.css"||url.pathname==="/app.js"){
+  if(env.ASSETS)return env.ASSETS.fetch(req);
+  if(url.pathname==="/"||url.pathname==="/index.html")return new Response(HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+  if(url.pathname==="/styles.css")return new Response(CSS,{headers:{"Content-Type":"text/css; charset=utf-8","Cache-Control":"no-store"}});
+  return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
+ }
  return new Response("Not found",{status:404});
 },async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 1 * *")await settleMonthlyReferralRewards(env);await settleSeason(env)}};
 

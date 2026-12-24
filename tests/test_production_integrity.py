@@ -73,17 +73,20 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("No fixed 500-token bonus", app)
 
 
-    def test_proposed_two_x_mining_economy_migration_and_formulas(self):
+    def test_balanced_coins_economy_costs_and_preserves_stars_prices(self):
         worker = (ROOT / "worker.js").read_text(encoding="utf-8")
         app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
         migration = (ROOT / "migrations" / "0006_mining_economy_scale_2x.sql").read_text(encoding="utf-8")
         self.assertIn("mi.upgrade_level*3", worker)
-        self.assertIn("5000*(level+1)", worker)
-        self.assertIn("5000*(Number(current.upgrade_level)+1)", worker)
-        self.assertIn("{2:10000,3:30000,4:80000,5:200000}", worker)
-        self.assertIn("nextCost:10000", worker)
-        self.assertIn("nextUpgradeCost:5000", app)
-        self.assertIn("nextCost:10000", app)
+        self.assertIn("1000*(level+1)", worker)
+        self.assertIn("1000*(Number(current.upgrade_level)+1)", worker)
+        self.assertIn("{2:1000,3:3000,4:8000,5:20000}", worker)
+        self.assertIn("nextCost:1000", app)
+        self.assertIn("nextUpgradeCost:1000", app)
+        self.assertIn('const starPrices={"pixel-miner-1":50,"pixel-miner-rare":150,"pixel-miner-epic":350,"pixel-miner-legendary":700,"pixel-miner-mythic":1400}', worker)
+        self.assertNotIn("5000*(level+1)", worker)
+        self.assertNotIn("5000*(Number(current.upgrade_level)+1)", worker)
+        self.assertNotIn("{2:10000,3:30000,4:80000,5:200000}", worker)
         self.assertNotIn("UPDATE players", migration)
         self.assertNotIn("UPDATE transactions", migration)
 

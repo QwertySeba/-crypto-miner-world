@@ -19,7 +19,8 @@ class FakeD1 {
   constructor() {
     this.payment = {
       id: 1, telegram_id: USER_ID, payload: PAYLOAD, amount: 250,
-      currency: "XTR", status: "pending", charge_id: null, paid_at: null
+      currency: "XTR", status: "pending", charge_id: null, paid_at: null,
+      terms_version: "2026-12-24-v1", terms_accepted_at: "2026-12-24 08:00:00"
     };
     this.player = { telegram_id: USER_ID, auto_claim: 0 };
     this.charges = new Map();

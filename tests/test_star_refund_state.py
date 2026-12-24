@@ -31,7 +31,7 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertIsNotNone(index)
 
 
-    def test_income_display_uses_existing_production_economy(self):
+    def test_income_display_uses_proposed_two_x_economy(self):
         worker = (ROOT / "worker.js").read_text(encoding="utf-8")
         app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
         html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")

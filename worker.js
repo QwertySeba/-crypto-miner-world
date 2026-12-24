@@ -129,22 +129,31 @@ async function handleTelegramUpdate(req,env){
   if(sp.currency!=="XTR"||!id||!charge)return json({ok:true});
   const payment=await env.DB.prepare("SELECT id,telegram_id,amount,currency,status FROM star_payments WHERE payload=?").bind(payload).first();
   if(!payment||String(payment.telegram_id)!==id||Number(payment.amount)!==Number(sp.total_amount))return json({ok:true});
-  if(payment.status==="refund_pending"&&payload.startsWith("miner:")){
+  if(payment.status==="refund_pending"&&(payload.startsWith("miner:")||payload.startsWith("autoclaim:"))){
    try{const retry=await refundStarPaymentOnce(env,payload,id,charge);return retry.status==="refunded"?json({ok:true}):json({error:"Возврат Stars уже обрабатывается; требуется повторная доставка webhook."},500)}
    catch(error){console.error("miner_stars_refund_retry_failed",JSON.stringify({payload,error:String(error?.message||error)}));return json({error:"Повтор возврата Stars не завершён."},500)}
   }
   if(payment.status!=="pending")return json({ok:true});
   if(payload.startsWith("autoclaim:")){
-   // Payment confirmation and lifetime entitlement must commit together.
+   // Only the first pending Auto-claim invoice may grant the lifetime entitlement.
+   // Competing invoices are refunded instead of charging twice for one entitlement.
    const activated=await env.DB.batch([
-    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending'").bind(charge,payload,id),
-    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='paid' AND charge_id=?) AND changes()>0").bind(id,payload,id,charge),
+    env.DB.prepare("UPDATE players SET auto_claim=1 WHERE telegram_id=? AND auto_claim=0 AND EXISTS(SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=? AND status='pending' AND amount=250 AND currency='XTR')").bind(id,payload,id),
+    env.DB.prepare("UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE payload=? AND telegram_id=? AND status='pending' AND changes()>0").bind(charge,payload,id),
     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'purchase','stars',-250,? WHERE changes()>0").bind(id,payload)
    ]);
-   if(!activated[1]?.meta?.changes){
-    const existing=await env.DB.prepare("SELECT auto_claim FROM players WHERE telegram_id=?").bind(id).first();
-    if(Number(existing?.auto_claim)!==1)return json({error:"Не удалось активировать Auto-claim. Платёж требует проверки."},500);
+   if(!activated[0]?.meta?.changes){
+    const current=await env.DB.prepare("SELECT status,charge_id FROM star_payments WHERE payload=? AND telegram_id=?").bind(payload,id).first();
+    if(current?.status==="paid"&&current.charge_id===charge)return json({ok:true});
+    try{
+     const refund=await refundStarPaymentOnce(env,payload,id,charge);
+     return refund.status==="refunded"?json({ok:true}):json({error:"Повторный счёт Auto-claim ожидает возврата Stars."},500);
+    }catch(error){
+     console.error("autoclaim_duplicate_refund_failed",JSON.stringify({payload,error:String(error?.message||error)}));
+     return json({error:"Не удалось завершить возврат повторного счёта Auto-claim."},500);
+    }
    }
+   if(!activated[1]?.meta?.changes)return json({error:"Не удалось подтвердить покупку Auto-claim. Требуется проверка."},500);
    return json({ok:true});
   }
   if(payload.startsWith("miner:")){

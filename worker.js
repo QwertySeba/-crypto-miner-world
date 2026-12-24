@@ -674,7 +674,7 @@ export default{async fetch(req,env){
    }
    if(url.pathname==="/api/base/upgrade"&&req.method==="POST"){
     await player(env,u);const id=String(u.id);await settleMiningBeforeEquipmentChange(env,id);const current=await env.DB.prepare("SELECT base_level FROM players WHERE telegram_id=?").bind(id).first();
-    const level=Number(current?.base_level||1),prices={2:10000,3:30000,4:80000,5:200000};
+    const level=Number(current?.base_level||1),prices={2:1000,3:3000,4:8000,5:20000};
     if(level>=5)return json({error:"Максимальный уровень базы уже достигнут."},409);
     const next=level+1,cost=prices[next],nonce=crypto.randomUUID();
     const eventKey="base-upgrade:"+next,statements=[

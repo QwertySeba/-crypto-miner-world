@@ -87,8 +87,8 @@ async function queueDailyCoinStats(env){
  for(const row of rows.results||[]){
   const en=row.language==="en",fmt=new Intl.NumberFormat(en?"en-US":"ru-RU"),n=v=>fmt.format(Number(v||0)),total=Number(row.total||0),ops=Number(row.operations||0),average=ops?Math.round(total/ops):0,hourly=Math.round(total/24);
   const message=en
-   ? "📊 Crypto Miner World — Daily Report\n📅 "+row.report_day+" (Moscow time)\n\n💰 Total earned: +"+n(total)+" Coins\n\n⛏️ Mining: "+n(row.mining)+" Coins\n🎯 Tasks & achievements: "+n(row.tasks)+" Coins\n🤝 Referral rewards: "+n(row.referrals)+" Coins\n🏆 Seasonal rewards: "+n(row.seasonal)+" Coins\n🎁 Other income: "+n(row.other)+" Coins\n\n⚡ Average per hour: "+n(hourly)+" Coins\n📦 Credit operations: "+n(ops)+"\n📈 Average per operation: "+n(average)+" Coins\n\nPeriod: 00:00–23:59 Moscow time."
-   : "📊 Crypto Miner World — отчёт за день\n📅 "+row.report_day+" (МСК)\n\n💰 Всего заработано: +"+n(total)+" Coins\n\n⛏️ Майнинг: "+n(row.mining)+" Coins\n🎯 Задания и достижения: "+n(row.tasks)+" Coins\n🤝 Реферальные награды: "+n(row.referrals)+" Coins\n🏆 Сезонные награды: "+n(row.seasonal)+" Coins\n🎁 Прочие поступления: "+n(row.other)+" Coins\n\n⚡ Средний доход за час: "+n(hourly)+" Coins\n📦 Операций начисления: "+n(ops)+"\n📈 Среднее начисление: "+n(average)+" Coins\n\nПериод: 00:00–23:59 по московскому времени.";
+   ? "<b>📊 CRYPTO MINER WORLD</b>\n<code>DAILY MINING REPORT</code>\n📅 "+row.report_day+" · MOSCOW TIME\n━━━━━━━━━━━━━━━━━━\n<b>💰 TOTAL EARNED TODAY</b>\n<b>+"+n(total)+" COINS</b>\n\n⛏️ Mining: <b>+"+n(row.mining)+"</b>\n🎯 Tasks & achievements: <b>+"+n(row.tasks)+"</b>\n🤝 Referral rewards: <b>+"+n(row.referrals)+"</b>\n🏆 Seasonal rewards: <b>+"+n(row.seasonal)+"</b>\n🎁 Other income: <b>+"+n(row.other)+"</b>\n━━━━━━━━━━━━━━━━━━\n⚡ Average per hour: <b>"+n(hourly)+" Coins</b>\n📦 Credit operations: <b>"+n(ops)+"</b>\n📈 Average per operation: <b>"+n(average)+" Coins</b>\n\n<i>Period: 00:00–23:59 Moscow time</i>"
+   : "<b>📊 CRYPTO MINER WORLD</b>\n<code>DAILY MINING REPORT</code>\n📅 "+row.report_day+" · МСК\n━━━━━━━━━━━━━━━━━━\n<b>💰 ЗАРАБОТАНО ЗА ДЕНЬ</b>\n<b>+"+n(total)+" COINS</b>\n\n⛏️ Майнинг: <b>+"+n(row.mining)+"</b>\n🎯 Задания и достижения: <b>+"+n(row.tasks)+"</b>\n🤝 Реферальные награды: <b>+"+n(row.referrals)+"</b>\n🏆 Сезонные награды: <b>+"+n(row.seasonal)+"</b>\n🎁 Прочие поступления: <b>+"+n(row.other)+"</b>\n━━━━━━━━━━━━━━━━━━\n⚡ Средний доход в час: <b>"+n(hourly)+" Coins</b>\n📦 Операций начисления: <b>"+n(ops)+"</b>\n📈 Среднее начисление: <b>"+n(average)+" Coins</b>\n\n<i>Период: 00:00–23:59 по московскому времени</i>"
   await env.DB.prepare("INSERT OR IGNORE INTO bot_notification_outbox(telegram_id,notification_key,message_text) VALUES(?,?,?)").bind(row.telegram_id,"daily-coins:"+new Date(Date.now()+3*60*60*1000-24*60*60*1000).toISOString().slice(0,10),message).run();
  }
 }
@@ -96,7 +96,7 @@ async function drainBotNotificationOutbox(env){
  const rows=await env.DB.prepare("SELECT id,telegram_id,message_text,attempts FROM bot_notification_outbox WHERE status='pending' ORDER BY id LIMIT 50").all();
  for(const row of rows.results||[]){
   try{
-   await telegramApi(env,"sendMessage",{chat_id:row.telegram_id,text:row.message_text,reply_markup:{inline_keyboard:[[{text:"Открыть Crypto Miner World",web_app:{url:"https://crypto-miner-world.muradguseinov500.workers.dev/"}}]]}});
+   await telegramApi(env,"sendMessage",{chat_id:row.telegram_id,text:row.message_text,parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"Открыть Crypto Miner World",web_app:{url:"https://crypto-miner-world.muradguseinov500.workers.dev/"}}]]}});
    await env.DB.prepare("UPDATE bot_notification_outbox SET status='sent',sent_at=unixepoch(),attempts=attempts+1,last_error=NULL WHERE id=? AND status='pending'").bind(row.id).run();
   }catch(e){
    const attempts=Number(row.attempts||0)+1;

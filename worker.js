@@ -443,6 +443,35 @@ async function player(env,u){
  }catch(error){console.error("snapshot_dashboard_load_failed",String(error))}
  return{snapshotScore,snapshotDashboard,base:{level:baseLevel,name:["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"][baseLevel-1],incomeMultiplier:baseMultiplier,nextCost:nextBaseCost,upgradePaybackHours:baseUpgradePaybackHours},progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:Number(inv.rate||0)*technologyMultiplier,technologies,technologyBonusPercent,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:1000*(level+1),miners};
 }
+const DUNGEON_DIFFICULTIES={scout:{coins:80,failedCoins:45,trialChance:88},expedition:{coins:140,failedCoins:85,trialChance:68},deep:{coins:200,failedCoins:125,trialChance:48}};
+const DUNGEON_MATERIALS={crystal_shard:{nameRu:"Осколок кристалла",nameEn:"Crystal shard",icon:"💎"},machine_part:{nameRu:"Деталь механизма",nameEn:"Machine part",icon:"⚙️"},reinforced_plate:{nameRu:"Усиленная пластина",nameEn:"Reinforced plate",icon:"🛡️"},ancient_core:{nameRu:"Древнее ядро",nameEn:"Ancient core",icon:"🔮"}};
+function dungeonRandom(max){const values=new Uint32Array(1);crypto.getRandomValues(values);return values[0]%max}
+function parseDungeonState(raw){try{const value=JSON.parse(raw||"{}");return value&&typeof value==="object"?value:{path:[],lastEvent:null}}catch{return{path:[],lastEvent:null}}}
+async function ensureDungeonPlayerState(env,id){
+ await env.DB.prepare("INSERT OR IGNORE INTO dungeon_player_state(telegram_id,keys_available,keys_updated_at) VALUES(?,1,unixepoch())").bind(id).run();
+ const now=Math.floor(Date.now()/1000),row=await env.DB.prepare("SELECT keys_available,keys_updated_at FROM dungeon_player_state WHERE telegram_id=?").bind(id).first();
+ const elapsed=Math.max(0,Math.floor((now-Number(row?.keys_updated_at||now))/86400));
+ if(elapsed>0)await env.DB.prepare("UPDATE dungeon_player_state SET keys_available=MIN(2,keys_available+?),keys_updated_at=CASE WHEN MIN(2,keys_available+?)>=2 THEN ? ELSE keys_updated_at+?*86400 END,updated_at=? WHERE telegram_id=?").bind(elapsed,elapsed,now,elapsed,now,id).run();
+ return env.DB.prepare("SELECT * FROM dungeon_player_state WHERE telegram_id=?").bind(id).first();
+}
+async function dungeonPayload(env,id){
+ const state=await ensureDungeonPlayerState(env,id);
+ const active=await env.DB.prepare("SELECT run_id,dungeon_id,difficulty,current_floor,state_json,created_at FROM dungeon_runs WHERE telegram_id=? AND status='active' LIMIT 1").bind(id).first();
+ const latest=await env.DB.prepare("SELECT run_id,difficulty,coin_reward,completed_at FROM dungeon_runs WHERE telegram_id=? AND status='completed' ORDER BY completed_at DESC LIMIT 1").bind(id).first();
+ const materials=await env.DB.prepare("SELECT material_id,quantity FROM dungeon_materials WHERE telegram_id=? AND quantity>0 ORDER BY material_id").bind(id).all();
+ const keys=Number(state?.keys_available||0),keyAt=Number(state?.keys_updated_at||0);
+ return{dungeon:{id:"abandoned_mine",name:"Заброшенная шахта",floors:15},difficulties:Object.entries(DUNGEON_DIFFICULTIES).map(([id,v])=>({id,coins:v.coins,failedCoins:v.failedCoins})),keysAvailable:keys,maxKeys:2,nextKeyAt:keys>=2?null:keyAt+86400,bestFloor:Number(state?.best_floor||0),completedRuns:Number(state?.completed_runs||0),totalFloors:Number(state?.total_floors||0),activeRun:active?{runId:active.run_id,difficulty:active.difficulty,currentFloor:Number(active.current_floor),state:parseDungeonState(active.state_json),createdAt:Number(active.created_at||0)}:null,lastCompletedRun:latest?{runId:latest.run_id,difficulty:latest.difficulty,coinReward:Number(latest.coin_reward||0),completedAt:Number(latest.completed_at||0)}:null,materials:(materials.results||[]).map(x=>({id:x.material_id,quantity:Number(x.quantity||0)}))};
+}
+function resolveDungeonFloor(difficulty,floor,routeId){
+ const cfg=DUNGEON_DIFFICULTIES[difficulty],materials={};
+ if(floor===15){const success=dungeonRandom(100)<cfg.trialChance;if(success){materials.ancient_core=1;materials.machine_part=2}else materials.crystal_shard=1;return{eventType:"final_trial",success,materials,coins:success?cfg.coins:cfg.failedCoins,titleRu:success?"Испытание пройдено!":"Испытание завершено с потерями",titleEn:success?"Trial completed!":"Trial completed with losses",descriptionRu:success?"Защитный механизм отключён. Ты достиг дна шахты и получил награду главы.":"Механизм оказался слишком мощным. Экспедиция завершена, но часть сокровищ утеряна.",descriptionEn:success?"The guardian mechanism is disabled. You reached the mine's depths and earned the chapter reward.":"The mechanism was too powerful. The expedition is complete, but some treasure was lost."}}
+ if(routeId==="crystal"){materials.crystal_shard=1+dungeonRandom(2);if(dungeonRandom(100)<(difficulty==="deep"?18:10))materials.ancient_core=1;return{eventType:"crystal_deposit",success:true,materials,titleRu:"Кристальное месторождение",titleEn:"Crystal deposit",descriptionRu:"Ты обнаружил жилу минералов и собрал кристаллы.",descriptionEn:"You found a mineral vein and collected crystal shards."}}
+ if(routeId==="workshop"){materials.machine_part=1+dungeonRandom(2);if(dungeonRandom(100)<(difficulty==="deep"?18:9))materials.reinforced_plate=1;return{eventType:"abandoned_workshop",success:true,materials,titleRu:"Заброшенная мастерская",titleEn:"Abandoned workshop",descriptionRu:"Среди старых станков удалось найти полезные детали.",descriptionEn:"You found useful parts among the old machinery."}}
+ const roll=dungeonRandom(100);
+ if(roll<(difficulty==="deep"?42:30)){materials.ancient_core=1;return{eventType:"secret_room",success:true,materials,titleRu:"Секретная комната",titleEn:"Secret room",descriptionRu:"За запечатанной дверью скрывалось древнее ядро!",descriptionEn:"An ancient core was hidden behind the sealed door!"}}
+ if(roll<82){materials.crystal_shard=1+dungeonRandom(2);return{eventType:"energy_rift",success:true,materials,titleRu:"Энергетический разлом",titleEn:"Energy rift",descriptionRu:"Ты стабилизировал разлом и собрал кристаллы.",descriptionEn:"You stabilized the rift and collected crystal shards."}}
+ return{eventType:"empty_cache",success:false,materials,titleRu:"Пустой тайник",titleEn:"Empty cache",descriptionRu:"Тайник оказался пустым. Но путь вниз открыт.",descriptionEn:"The cache was empty, but the path deeper is clear."};
+}
 async function settleWeeklyRewards(env){
  const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
  const winners=await env.DB.prepare("SELECT e.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,SUM(e.amount) score FROM xp_events e JOIN players p ON p.telegram_id=e.telegram_id WHERE e.week_key=? GROUP BY e.telegram_id ORDER BY score DESC,e.telegram_id ASC LIMIT 3").bind(previous.week_key).all();
@@ -562,6 +591,48 @@ export default{async fetch(req,env){
     const rows=await env.DB.prepare(sql).bind(season.season_id,id).all(),mine=(rows.results||[]).find(x=>x.telegram_id===id)||null;
     const rewards=await env.DB.prepare("SELECT rank,reward_code FROM season_rewards WHERE season_id=? AND telegram_id=?").bind(season.season_id,id).all();
     return json({season:{id:season.season_id,title:season.title,startsAt:season.starts_at,endsAt:season.ends_at,status:season.status},players:(rows.results||[]).filter(x=>x.rank<=100).map(x=>({rank:x.rank,name:x.name,score:x.score})),myRank:mine?.rank||null,myScore:mine?.score||0,rewards:rewards.results||[]});
+   }
+   if(url.pathname==="/api/dungeons"&&req.method==="GET"){await player(env,u);return json(await dungeonPayload(env,String(u.id)))}
+   if(url.pathname==="/api/dungeons/start"&&req.method==="POST"){
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const difficulty=String(body.difficulty||"");if(!Object.prototype.hasOwnProperty.call(DUNGEON_DIFFICULTIES,difficulty))return json({error:"Неизвестный уровень сложности."},400);
+    await player(env,u);const id=String(u.id),state=await ensureDungeonPlayerState(env,id);
+    if(await env.DB.prepare("SELECT run_id FROM dungeon_runs WHERE telegram_id=? AND status='active' LIMIT 1").bind(id).first())return json({error:"Сначала заверши текущую экспедицию."},409);
+    if(Number(state?.keys_available||0)<1)return json({error:"Нет ключей. Следующий ключ восстановится позже."},409);
+    const runId=crypto.randomUUID(),now=Math.floor(Date.now()/1000),initialState=JSON.stringify({path:[],lastEvent:null});
+    let result;try{result=await env.DB.batch([
+     env.DB.prepare("UPDATE dungeon_player_state SET keys_available=keys_available-1,keys_updated_at=CASE WHEN keys_available=2 THEN ? ELSE keys_updated_at END,updated_at=? WHERE telegram_id=? AND keys_available>0 AND NOT EXISTS(SELECT 1 FROM dungeon_runs WHERE telegram_id=? AND status='active')").bind(now,now,id,id),
+     env.DB.prepare("INSERT OR IGNORE INTO dungeon_runs(run_id,telegram_id,dungeon_id,difficulty,current_floor,status,state_json,created_at,updated_at) SELECT ?,?,'abandoned_mine',?,1,'active',?,?,? WHERE changes()>0").bind(runId,id,difficulty,initialState,now,now)
+    ])}catch{return json({error:"Не удалось начать экспедицию. Обнови экран и попробуй снова."},409)}
+    if(!result[0]?.meta?.changes||!result[1]?.meta?.changes)return json({error:"Ключ уже использован или другая экспедиция активна."},409);
+    return json(await dungeonPayload(env,id));
+   }
+   if(url.pathname==="/api/dungeons/choose"&&req.method==="POST"){
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const runId=String(body.run_id||"").slice(0,80),routeId=String(body.route_id||"");if(!runId)return json({error:"Не найдена экспедиция."},400);
+    const id=String(u.id);await player(env,u);
+    const run=await env.DB.prepare("SELECT run_id,difficulty,current_floor,state_json FROM dungeon_runs WHERE run_id=? AND telegram_id=? AND status='active'").bind(runId,id).first();
+    if(!run)return json({error:"Экспедиция не найдена или уже завершена."},404);
+    const floor=Number(run.current_floor),finalFloor=floor===15;
+    if(finalFloor&&routeId!=="trial")return json({error:"На последнем этаже необходимо пройти испытание."},400);
+    if(!finalFloor&&!["crystal","workshop","sealed"].includes(routeId))return json({error:"Выбери один из доступных маршрутов."},400);
+    const outcome=resolveDungeonFloor(run.difficulty,floor,routeId),state=parseDungeonState(run.state_json),eventId=runId+":"+floor,now=Math.floor(Date.now()/1000),path=Array.isArray(state.path)?state.path:[];
+    const event={floor,routeId,eventType:outcome.eventType,success:outcome.success!==false,titleRu:outcome.titleRu,titleEn:outcome.titleEn,descriptionRu:outcome.descriptionRu,descriptionEn:outcome.descriptionEn,materials:outcome.materials||{},coins:Number(outcome.coins||0)};
+    path.push({floor,routeId,eventType:outcome.eventType,success:event.success});
+    const nextState=JSON.stringify({path,lastEvent:event}),completed=finalFloor,nextFloor=completed?15:floor+1,coinReward=completed?Number(outcome.coins||0):0;
+    const statements=[
+     env.DB.prepare("INSERT OR IGNORE INTO dungeon_run_events(event_id,run_id,telegram_id,floor,route_id,event_type,outcome_json,created_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM dungeon_runs WHERE run_id=? AND telegram_id=? AND status='active' AND current_floor=?)").bind(eventId,runId,id,floor,routeId,outcome.eventType,JSON.stringify(event),now,runId,id,floor),
+     env.DB.prepare("UPDATE dungeon_runs SET current_floor=?,state_json=?,status=?,coin_reward=?,updated_at=?,completed_at=? WHERE run_id=? AND telegram_id=? AND status='active' AND current_floor=? AND EXISTS(SELECT 1 FROM dungeon_run_events WHERE event_id=?)").bind(nextFloor,nextState,completed?"completed":"active",coinReward,now,completed?now:null,runId,id,floor,eventId)
+    ];
+    for(const [materialId,quantity] of Object.entries(outcome.materials||{}))if(Object.prototype.hasOwnProperty.call(DUNGEON_MATERIALS,materialId))statements.push(env.DB.prepare("INSERT INTO dungeon_materials(telegram_id,material_id,quantity,updated_at) SELECT ?,?,?,? WHERE changes()>0 ON CONFLICT(telegram_id,material_id) DO UPDATE SET quantity=quantity+excluded.quantity,updated_at=excluded.updated_at").bind(id,materialId,Number(quantity),now));
+    if(completed){const reference="dungeon:"+runId;
+     statements.push(env.DB.prepare("UPDATE players SET coins=coins+? WHERE telegram_id=? AND EXISTS(SELECT 1 FROM dungeon_runs WHERE run_id=? AND status='completed' AND completed_at=? AND coin_reward=?) AND NOT EXISTS(SELECT 1 FROM transactions WHERE telegram_id=? AND reference=?)").bind(coinReward,id,runId,now,coinReward,id,reference));
+     statements.push(env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'dungeon_reward','coins',?,? WHERE changes()>0").bind(id,coinReward,reference));
+     statements.push(env.DB.prepare("UPDATE dungeon_player_state SET best_floor=MAX(best_floor,15),completed_runs=completed_runs+1,total_floors=total_floors+15,updated_at=? WHERE telegram_id=? AND changes()>0").bind(now,id));
+    }else statements.push(env.DB.prepare("UPDATE dungeon_player_state SET best_floor=MAX(best_floor,?),total_floors=total_floors+1,updated_at=? WHERE telegram_id=? AND changes()>0").bind(floor,now,id));
+    const result=await env.DB.batch(statements);if(!result[1]?.meta?.changes)return json({error:"Этаж уже обработан. Обнови экспедицию."},409);
+    if(completed)try{await recordSnapshotProgress(env,id,"dungeon-complete:"+runId,"dungeon_completed",15,{dungeon_id:"abandoned_mine",difficulty:run.difficulty,coin_reward:coinReward})}catch(error){console.error("dungeon_snapshot_progress_failed",String(error))}
+    return json({...await dungeonPayload(env,id),actionResult:event,completed,coinReward});
    }
    if(url.pathname==="/api/me"&&req.method==="GET")return json(await player(env,u));
    if(url.pathname==="/api/settings/language"&&req.method==="POST"){

@@ -237,6 +237,37 @@ class StarsRefundReleaseTests(unittest.TestCase):
         miner_insert = worker.index('INSERT INTO star_payments', miner_start)
         self.assertGreater(miner_insert, miner_invoice)
 
+
+    def test_stars_purchases_require_terms_acceptance_and_support_commands_exist(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        migration = (ROOT / "migrations" / "0005_stars_purchase_terms.sql").read_text(encoding="utf-8")
+        self.assertIn('const PAYMENT_TERMS_VERSION="2026-12-24-v1"', worker)
+        self.assertIn("payment.terms_version===PAYMENT_TERMS_VERSION", worker)
+        self.assertIn("!!payment.terms_accepted_at", worker)
+        self.assertIn('command==="/terms"', worker)
+        self.assertIn('command==="/paysupport"', worker)
+        self.assertIn("SPONSOR_ADMIN_IDS", worker)
+        self.assertIn("openTermsConsent()", app)
+        self.assertIn("terms_version:TERMS_VERSION", app)
+        self.assertIn("ADD COLUMN terms_version TEXT", migration)
+        self.assertIn("ADD COLUMN terms_accepted_at TEXT", migration)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("""CREATE TABLE star_payments(
+            id INTEGER PRIMARY KEY, telegram_id TEXT, payload TEXT UNIQUE,
+            charge_id TEXT, amount INTEGER, currency TEXT, status TEXT,
+            created_at TEXT, paid_at TEXT, refund_attempts INTEGER DEFAULT 0,
+            refund_locked_until INTEGER, refund_last_error TEXT, refunded_at TEXT
+        )""")
+        db.execute("""INSERT INTO star_payments(id,telegram_id,payload,amount,currency,status)
+                      VALUES(1,'123','old-pending',250,'XTR','pending')""")
+        db.executescript(migration)
+        cols = {row[1] for row in db.execute("PRAGMA table_info(star_payments)")}
+        self.assertIn("terms_version", cols)
+        self.assertIn("terms_accepted_at", cols)
+        self.assertEqual(db.execute("SELECT terms_version,terms_accepted_at FROM star_payments WHERE id=1").fetchone(), (None, None))
+
 if __name__ == "__main__":
     unittest.main()
 

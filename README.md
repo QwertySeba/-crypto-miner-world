@@ -50,11 +50,12 @@ Coins остаются внутриигровой валютой до отдел
 Открой **Settings → Secrets and variables → Actions** в этом репозитории.
 
 Repository secrets:
-- `CLOUDFLARE_API_TOKEN` — Cloudflare API token с разрешением редактировать Worker Scripts.
+- `CLOUDFLARE_WORKERS_API_TOKEN` — Cloudflare API token для проверки и деплоя Worker Scripts.
 - `BOT_TOKEN` — токен Telegram-бота от BotFather.
 
 Repository variable:
 - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID.
+> Важно: не удаляйте и не заменяйте прежний `CLOUDFLARE_API_TOKEN`, пока не создан и не проверен новый backup, зашифрованный новым ключом. Он может требоваться для расшифровки уже созданного резервного артефакта.
 
 После настройки GitHub Actions может разворачивать Worker и обновлять его секреты при push в `main`. Также workflow можно запускать вручную из вкладки Actions.
 

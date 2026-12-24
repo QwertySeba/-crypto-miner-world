@@ -143,6 +143,21 @@ async function refundStarChargeOnce(env,chargeId,payload,id,paymentId){
  }
 }
 
+
+async function drainStarPaymentRefunds(env,limit=10){
+ const now=Math.floor(Date.now()/1000),rows=await env.DB.prepare("SELECT charge_id,payload,telegram_id,payment_id FROM star_payment_charges WHERE status='refund_pending' AND COALESCE(refund_locked_until,0)<=? ORDER BY created_at LIMIT ?").bind(now,Math.max(1,Math.min(25,Number(limit)||10))).all();
+ let processed=0;
+ for(const row of rows.results||[]){
+  try{
+   const result=await refundStarChargeOnce(env,String(row.charge_id),String(row.payload),String(row.telegram_id),row.payment_id);
+   if(result.status==="refunded")processed++;
+  }catch(error){
+   console.error("scheduled_star_refund_retry_failed",JSON.stringify({charge_id:row.charge_id,payload:row.payload,error:String(error?.message||error)}));
+  }
+ }
+ return {processed};
+}
+
 async function handleTelegramUpdate(req,env){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
@@ -525,10 +540,10 @@ export default{async fetch(req,env){
     const p=await env.DB.prepare("SELECT auto_claim FROM players WHERE telegram_id=?").bind(id).first();
     if(p?.auto_claim)return json({success:true,alreadyEnabled:true});
     const payload="autoclaim:"+id+":"+crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,250,'XTR','pending')").bind(id,payload).run();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Auto-claim навсегда",description:"Автоматический сбор награды после каждого 4-часового цикла майнинга. Единоразовая покупка.",payload,currency:"XTR",prices:[{label:"Auto-claim · Lifetime",amount:250}],provider_token:""});
+    await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,250,'XTR','pending')").bind(id,payload).run();
     return json({success:true,invoiceUrl});
    }
 
@@ -541,10 +556,10 @@ export default{async fetch(req,env){
     const inv=await env.DB.prepare("SELECT COALESCE(SUM(quantity),0) total,COALESCE(MAX(CASE WHEN miner_id=? THEN quantity END),0) quantity FROM inventory WHERE telegram_id=?").bind(minerId,id).first();
     if(!miner||Number(inv.total)>=10||Number(inv.quantity)>=Number(miner.max_per_player))return json({error:"Нет свободного слота или достигнут лимит майнера."},409);
     const payload="miner:"+minerId+":"+id+":"+crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,payload,amount).run();
     const webhookSecret=await telegramWebhookSecret(env);
     await telegramApi(env,"setWebhook",{url:"https://crypto-miner-world.muradguseinov500.workers.dev/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","pre_checkout_query"],drop_pending_updates:false});
     const invoiceUrl=await telegramApi(env,"createInvoiceLink",{title:"Покупка "+minerId,description:"Майнер будет установлен на вашу ферму после подтверждения оплаты.",payload,currency:"XTR",prices:[{label:minerId+" · Mining farm",amount}],provider_token:""});
+    await env.DB.prepare("INSERT INTO star_payments(telegram_id,payload,amount,currency,status) VALUES(?,?,?,'XTR','pending')").bind(id,payload,amount).run();
     return json({success:true,invoiceUrl,amount});
    }
    if(url.pathname==="/api/buy"&&req.method==="POST"){
@@ -894,7 +909,7 @@ export default{async fetch(req,env){
   return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  }
  return new Response("Not found",{status:404});
-},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainStarPaymentRefunds(env,10);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env);await settleSeason(env)}};
 
 // Named exports are used by the isolated Node.js refund simulation; the Worker default export is unchanged.
 export { refundStarPaymentOnce, handleTelegramUpdate };

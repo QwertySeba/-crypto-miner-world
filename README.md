@@ -97,8 +97,3 @@ Telegram Stars prices are separate and unchanged. Existing player balances, equi
 ## Base technology research
 
 Three research branches are available for permanent Coins-only upgrades: Liquid Cooling (base level 1), Power Optimization (base level 2), and ASIC Firmware (base level 3). Each branch has three levels; every level adds +2% to the farm's hourly mining income. The maximum combined research bonus is +18%. Each branch costs 2,000 / 6,000 / 15,000 Coins for levels 1–3. Research does not use Telegram Stars and does not change miner inventory, TH/s power, or existing balances. Research upgrades settle the current mining cycle before the new bonus takes effect.
-
-
-## Dungeon expeditions pilot
-
-The Abandoned Mine pilot adds a 15-floor exploration expedition with three difficulties, one regenerating daily key (maximum two), server-validated route choices, random discoveries, a final guardian-mechanism trial, and four collectible materials. Coins are granted once on completion (80/45, 140/85, or 200/125 depending on difficulty and final-trial outcome). No Stars purchases, PvP, turn-based combat, or Boss Battle are introduced. See `docs/dungeon-expeditions-pilot.md`. Production migration 0008 must only be applied after a fresh encrypted backup and isolated restore verification.

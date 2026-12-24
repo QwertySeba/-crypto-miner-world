@@ -150,6 +150,73 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM star_payments WHERE status='paid'").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM star_payments WHERE status='refund_pending'").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='purchase'").fetchone()[0], 1)
+    def test_multi_use_invoice_charge_ledger_grants_once_and_refunds_extra_charge(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        migration = (ROOT / "migrations" / "0004_star_payment_charges.sql").read_text(encoding="utf-8")
+        self.assertIn("async function refundStarChargeOnce", worker)
+        self.assertIn("INSERT OR IGNORE INTO star_payment_charges", worker)
+        self.assertIn("star_payment_charges WHERE charge_id=?", worker)
+        self.assertIn('Number(payment.auto_claim)===0', worker)
+        self.assertIn("status='received'", migration)
+        self.assertIn("FROM star_payments", migration)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("""CREATE TABLE players(telegram_id TEXT PRIMARY KEY, auto_claim INTEGER NOT NULL DEFAULT 0)""")
+        db.execute("""CREATE TABLE star_payments(
+            id INTEGER PRIMARY KEY, telegram_id TEXT, payload TEXT, charge_id TEXT,
+            amount INTEGER, currency TEXT, status TEXT, created_at TEXT, paid_at TEXT,
+            refund_attempts INTEGER DEFAULT 0, refund_locked_until INTEGER,
+            refund_last_error TEXT, refunded_at TEXT
+        )""")
+        db.execute("""CREATE TABLE transactions(
+            id INTEGER PRIMARY KEY, telegram_id TEXT, type TEXT, asset TEXT,
+            amount INTEGER, reference TEXT
+        )""")
+        db.execute("INSERT INTO players VALUES('123',0)")
+        db.execute("""INSERT INTO star_payments(id,telegram_id,payload,amount,currency,status)
+                      VALUES(1,'123','autoclaim:123:reusable',250,'XTR','pending')""")
+        db.executescript(migration)
+
+        db.execute("""INSERT OR IGNORE INTO star_payment_charges
+            (payment_id,payload,telegram_id,charge_id,amount,currency,status)
+            VALUES(1,'autoclaim:123:reusable','123','charge-first',250,'XTR','received')""")
+        first = db.execute("""UPDATE players SET auto_claim=1 WHERE telegram_id='123' AND auto_claim=0
+            AND EXISTS(SELECT 1 FROM star_payments WHERE id=1 AND status='pending')
+            AND EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id='charge-first' AND status='received')""")
+        granted = db.execute("""UPDATE star_payment_charges SET status='granted'
+            WHERE charge_id='charge-first' AND status='received' AND changes()>0""")
+        db.execute("""UPDATE star_payments SET status='paid',charge_id=COALESCE(charge_id,'charge-first')
+            WHERE id=1 AND status='pending' AND EXISTS(
+              SELECT 1 FROM star_payment_charges WHERE charge_id='charge-first' AND status='granted')""")
+        db.execute("""INSERT INTO transactions(telegram_id,type,asset,amount,reference)
+            SELECT '123','purchase','stars',-250,'stars-purchase:charge-first'
+            WHERE EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id='charge-first' AND status='granted')""")
+        self.assertEqual(first.rowcount, 1)
+        self.assertEqual(granted.rowcount, 1)
+
+        db.execute("""INSERT OR IGNORE INTO star_payment_charges
+            (payment_id,payload,telegram_id,charge_id,amount,currency,status)
+            VALUES(1,'autoclaim:123:reusable','123','charge-second',250,'XTR','received')""")
+        second = db.execute("""UPDATE players SET auto_claim=1 WHERE telegram_id='123' AND auto_claim=0
+            AND EXISTS(SELECT 1 FROM star_payments WHERE id=1 AND status='pending')
+            AND EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id='charge-second' AND status='received')""")
+        db.execute("""UPDATE star_payment_charges SET status='refund_pending'
+            WHERE charge_id='charge-second' AND status='received' AND changes()=0""")
+        db.execute("""UPDATE star_payment_charges SET status='refunded',refunded_at=CURRENT_TIMESTAMP
+            WHERE charge_id='charge-second' AND status='refund_pending'""")
+        db.execute("""INSERT INTO transactions(telegram_id,type,asset,amount,reference)
+            SELECT '123','refund','stars',250,'stars-refund:charge-second'
+            WHERE EXISTS(SELECT 1 FROM star_payment_charges WHERE charge_id='charge-second' AND status='refunded')""")
+        db.commit()
+
+        self.assertEqual(second.rowcount, 0)
+        self.assertEqual(db.execute("SELECT auto_claim FROM players WHERE telegram_id='123'").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT status FROM star_payments WHERE id=1").fetchone()[0], "paid")
+        self.assertEqual(db.execute("SELECT status FROM star_payment_charges WHERE charge_id='charge-first'").fetchone()[0], "granted")
+        self.assertEqual(db.execute("SELECT status FROM star_payment_charges WHERE charge_id='charge-second'").fetchone()[0], "refunded")
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='purchase'").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='refund'").fetchone()[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

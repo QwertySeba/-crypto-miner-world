@@ -59,5 +59,17 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertNotIn('return json({error:"Внутренняя ошибка сервера",detail,ray},500)', worker)
         self.assertNotIn('detail:String(error?.message||error)', worker)
 
+
+    def test_referral_token_pool_split_is_separate_from_fixed_direct_bonus(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("tokenPoolSplit:{level1Percent:70,level2Percent:30}", worker)
+        self.assertIn("referralPoolLevel1", app)
+        self.assertIn("referralPoolLevel2", app)
+        self.assertIn("referralPoolNote", html)
+        self.assertIn("separate 70/30 pool", app)
+        self.assertIn("No fixed 500-token bonus", app)
+
 if __name__ == "__main__":
     unittest.main()

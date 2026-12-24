@@ -995,7 +995,7 @@ export default{async fetch(req,env){
   return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  }
  return new Response("Not found",{status:404});
-},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainStarPaymentRefunds(env,10);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 18 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainStarPaymentRefunds(env,10);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 21 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env);await settleSeason(env)}};
 
 // Named exports are used by the isolated Node.js refund simulation; the Worker default export is unchanged.
 export { refundStarPaymentOnce, handleTelegramUpdate };

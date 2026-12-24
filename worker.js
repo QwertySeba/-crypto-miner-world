@@ -475,7 +475,7 @@ export default{async fetch(req,env){
   if(!env.DB||!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
   let u;
   try{u=await verify(req.headers.get("X-Telegram-Init-Data"),env.BOT_TOKEN)}
-  catch(error){console.error("telegram_verify_failed",String(error?.stack||error));return json({error:"Ошибка проверки Telegram",detail:String(error?.message||error)},500)}
+  catch(error){const ray=req.headers.get("cf-ray")||null;console.error("telegram_verify_failed",JSON.stringify({ray,error:String(error?.stack||error)}));return json({error:"Ошибка проверки Telegram",ray},500)}
   if(!u)return json({error:"Telegram авторизация не прошла. Откройте игру через Telegram."},401);
   try{
    if(url.pathname==="/api/leaderboard"&&req.method==="GET"){
@@ -900,7 +900,7 @@ export default{async fetch(req,env){
     return json({success:true,reward,task_id:task,profile:await player(env,u)});
    }
    return json({error:"Маршрут не найден"},404);
-  }catch(e){const detail=String(e?.message||e);const ray=req.headers.get("cf-ray")||null;console.error("api_handler_failed",JSON.stringify({path:url.pathname,ray,error:String(e?.stack||detail)}));return json({error:"Внутренняя ошибка сервера",detail,ray},500)}
+  }catch(e){const ray=req.headers.get("cf-ray")||null;console.error("api_handler_failed",JSON.stringify({path:url.pathname,ray,error:String(e?.stack||e)}));return json({error:"Внутренняя ошибка сервера",ray},500)}
  }
  if(url.pathname==="/"||url.pathname==="/index.html"||url.pathname==="/styles.css"||url.pathname==="/app.js"){
   if(env.ASSETS)return env.ASSETS.fetch(req);

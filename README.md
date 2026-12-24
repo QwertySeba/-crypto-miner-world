@@ -71,3 +71,8 @@ D1 database: `crypto-miner-world`. Схема и исторические дан
 - In the bot chat, \`/terms\` displays the purchase terms and \`/paysupport\` provides the configured administrator contact.
 - Users can send a support description with \`/paysupport <description>\`; the bot forwards it to the configured \`SPONSOR_ADMIN_IDS\`.
 - Telegram Support cannot resolve purchases made through this bot; payment questions are handled by the Crypto Miner World developer.
+
+
+## Future referral token pool
+
+The future referral pool is separate from the fixed 500-token inviter and invitee bonuses for a qualified direct referral. The approved pool split is 70% for level 1 and 30% for level 2. The pool size, allocation formula within each level, and Snapshot date remain unannounced; no token allocation is calculated or promised by the current UI.

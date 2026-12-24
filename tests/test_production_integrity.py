@@ -1,0 +1,50 @@
+from pathlib import Path
+import re
+import tomllib
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ProductionIntegrityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        cls.html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        cls.wrangler = tomllib.loads((ROOT / "wrangler.toml").read_text(encoding="utf-8"))
+
+    def test_static_routes_use_uploaded_assets_binding(self):
+        self.assertIn("if(env.ASSETS)return env.ASSETS.fetch(req);", self.worker)
+        self.assertIn('url.pathname==="/"||url.pathname==="/index.html"||url.pathname==="/styles.css"||url.pathname==="/app.js"', self.worker)
+
+    def test_power_leaderboard_uses_individual_miner_instances(self):
+        match = re.search(r'if\(type==="power"\)sql="([^"]+)"', self.worker)
+        self.assertIsNotNone(match, "Power leaderboard SQL was not found")
+        sql = match.group(1)
+        self.assertIn("miner_instances mi", sql)
+        self.assertIn("mi.upgrade_level", sql)
+        self.assertNotIn("inventory i", sql)
+
+    def test_monthly_referral_cron_is_declared_and_handled(self):
+        crons = self.wrangler.get("triggers", {}).get("crons", [])
+        self.assertIn("0 0 1 * *", crons)
+        self.assertIn('if(event.cron==="0 0 1 * *")await settleMonthlyReferralRewards(env)', self.worker)
+
+    def test_weekly_and_monthly_prize_pools_match_server_payouts(self):
+        for label in ("НЕДЕЛЬНЫЙ ПРИЗОВОЙ ФОНД", "ПРИЗОВОЙ ФОНД МЕСЯЦА"):
+            self.assertRegex(self.html, re.escape(label) + r"[\s\S]{0,100}?5\s?000\s*<small>COINS</small>")
+        self.assertNotRegex(self.html, r"(?:НЕДЕЛЬНЫЙ ПРИЗОВОЙ ФОНД|ПРИЗОВОЙ ФОНД МЕСЯЦА)[\s\S]{0,100}?50\s?000")
+
+    def test_referral_docs_use_current_bot_and_activity_events(self):
+        docs = (ROOT / "docs" / "REFERRALS.md").read_text(encoding="utf-8")
+        self.assertIn("CryptoMinerWorld_bot", docs)
+        self.assertIn("miner_upgrade", docs)
+        self.assertIn("base_upgrade", docs)
+        self.assertIn("mining_claim", docs)
+        self.assertNotIn("akciomania_bot", docs)
+        self.assertNotIn("Pixel Tap", docs)
+
+
+if __name__ == "__main__":
+    unittest.main()

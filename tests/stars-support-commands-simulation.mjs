@@ -17,13 +17,16 @@ globalThis.fetch=async(url,options)=>{
  sent.push({method:String(url).split("/").pop(),body});
  return new Response(JSON.stringify({ok:true,result:{message_id:1}}),{status:200});
 };
-const DB={prepare(sql){return{values:[],bind(...v){this.values=v;return this},async first(){if(sql.includes("SELECT language FROM players"))return{language:"ru"};throw new Error("Unexpected query: "+sql)}}}};
+let language="ru";
+const DB={prepare(sql){return{values:[],bind(...v){this.values=v;return this},async first(){if(sql.includes("SELECT language FROM players"))return{language};throw new Error("Unexpected query: "+sql)}}}};
 const env={BOT_TOKEN,SPONSOR_ADMIN_IDS:"123456",DB};
 const request=text=>new Request("https://worker.test/telegram/webhook",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Bot-Api-Secret-Token":SECRET},body:JSON.stringify({update_id:1,message:{from:{id:987654321,username:"test_user"},chat:{id:987654321,type:"private"},text}})});
 try{
  let r=await handleTelegramUpdate(request("/terms"),env);
  assert.equal(r.status,200);
+ assert.equal(sent[0].method,"setMyCommands");
  assert.equal(sent.at(-1).method,"sendMessage");
+ assert.match(sent[0].body.commands[0].description,/Terms/);
  assert.match(sent.at(-1).body.text,/УСЛОВИЯ ЦИФРОВЫХ ПОКУПОК/);
  assert.match(sent.at(-1).body.text,/\/paysupport/);
 
@@ -37,10 +40,16 @@ try{
  r=await handleTelegramUpdate(request("/paysupport Не начислился Auto-claim после оплаты 250 Stars"),env);
  assert.equal(r.status,200);
  assert.equal(sent.length,2);
- assert.equal(sent[0].body.chat_id,123456);
- assert.match(sent[0].body.text,/PAYMENT SUPPORT/);
- assert.match(sent[0].body.text,/Не начислился Auto-claim/);
- assert.match(sent[1].body.text,/Запрос передан администратору/);
+ assert.equal(sent[1].body.chat_id,123456);
+ assert.match(sent[1].body.text,/PAYMENT SUPPORT/);
+ assert.match(sent[1].body.text,/Не начислился Auto-claim/);
+ assert.match(sent[2].body.text,/Запрос передан администратору/);
+
+ language="en";sent.length=0;
+ r=await handleTelegramUpdate(request("/paysupport"),env);
+ assert.equal(r.status,200);
+ assert.match(sent.at(-1).body.text,/Crypto Miner World payment support/);
+ assert.match(sent.at(-1).body.text,/Telegram Support cannot resolve/);
  console.log("PASS /terms and /paysupport: terms are delivered, support contact is visible, and requests reach configured admins.");
 }finally{
  await rm(isolated,{force:true});

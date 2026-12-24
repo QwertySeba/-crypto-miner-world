@@ -33,7 +33,7 @@ function openTermsConsent(){
   modal.onclick=event=>{if(event.target===modal)finish(false)};
  });
 }
-let state={base:{level:1,name:"Basic",nextCost:1000},coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,miningCycleStartedAt:0,miningCycleEndsAt:0,miningClaimableCoins:0,miningClaimReady:false,autoClaim:false,language:"ru",upgradeLevel:0,nextUpgradeCost:1000,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],socialTasks:[],sponsorTasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null,referrals:null};
+let state={base:{level:1,name:"Basic",nextCost:1000},technologies:[],technologyBonusPercent:0,coins:0,gems:0,power:0,owned:0,ratePerHour:0,fractionalCoins:0,miningUpdatedAt:0,miningCycleStartedAt:0,miningCycleEndsAt:0,miningClaimableCoins:0,miningClaimReady:false,autoClaim:false,language:"ru",upgradeLevel:0,nextUpgradeCost:1000,authenticated:false,busy:false,upgradeBusy:false,miners:[],tasks:[],socialTasks:[],sponsorTasks:[],profile:null,leaderboardType:"weekly",leaderboard:null,season:null,referrals:null};
 function notice(s){$("notice").textContent=s}
 function accruedBalance(){return Number(state.coins||0)}
 function minerArt(id,level=0){
@@ -88,6 +88,18 @@ function renderBaseUpgrade(){
  const room=document.querySelector(".room");if(room){room.classList.remove("base-level-1","base-level-2","base-level-3","base-level-4","base-level-5");room.classList.add("base-level-"+level)}
  el.innerHTML='<div class="base-upgrade-head"><div><span class="eyebrow">'+(currentLanguage==="en"?"BASE DEVELOPMENT":"РАЗВИТИЕ БАЗЫ")+'</span><h3>'+names[level-1]+'</h3><p>'+descriptions[level-1]+'</p></div><div class="base-level-mark">L'+level+'</div></div><div class="base-level-track">'+names.map((n,i)=>'<span class="'+(i<level?"active":"")+'"></span>').join("")+'</div><div class="base-upgrade-foot"><small>'+(currentLanguage==="en"?"BASE LEVEL ":"УРОВЕНЬ БАЗЫ ")+level+' / 5 · '+(currentLanguage==="en"?"Counts toward future Snapshot":"Учитывается в будущем Snapshot")+'</small>'+(basePaybackLabel?'<small>'+(currentLanguage==="en"?"Next base upgrade payback: ":"Окупаемость улучшения базы: ")+basePaybackLabel+'</small>':"")+(level>=5?'<b class="base-max">'+(currentLanguage==="en"?"MAX LEVEL":"МАКСИМАЛЬНЫЙ УРОВЕНЬ")+'</b>':'<button id="baseUpgradeBtn" class="base-upgrade-btn" '+(!state.authenticated||state.busy||state.coins<Number(b.nextCost)?"disabled":"")+'>'+(currentLanguage==="en"?"UPGRADE · ":"УЛУЧШИТЬ · ")+Number(b.nextCost).toLocaleString("ru-RU")+' ◈</button>')+'</div>';
 }
+function renderTechnologyCard(){
+ const el=$("technologyCard");if(!el)return;
+ const items=state.technologies||[],total=Number(state.technologyBonusPercent||0);
+ const title=currentLanguage==="en"?"BASE TECHNOLOGY TREE":"ДЕРЕВО ТЕХНОЛОГИЙ БАЗЫ";
+ const subtitle=currentLanguage==="en"?"Permanent farm efficiency research · Coins only":"Постоянные улучшения эффективности фермы · только за Coins";
+ const totalLabel=currentLanguage==="en"?"TOTAL BONUS":"ОБЩИЙ БОНУС";
+ el.innerHTML='<div class="technology-head"><div><span class="eyebrow">'+title+'</span><h3>'+(currentLanguage==="en"?"Research and development":"Исследования и разработки")+'</h3><p>'+subtitle+'</p></div><div class="technology-total">+'+total+'%<small style="display:block;font-size:7px;margin-top:3px">'+totalLabel+'</small></div></div><div class="technology-list">'+items.map(t=>{
+  const name=currentLanguage==="en"?t.nameEn:t.nameRu,description=currentLanguage==="en"?t.descriptionEn:t.descriptionRu;
+  const locked=!t.unlocked,max=t.level>=t.maxLevel,action=locked?(currentLanguage==="en"?"BASE L"+t.requiredBaseLevel+" REQUIRED":"НУЖНА БАЗА L"+t.requiredBaseLevel):max?(currentLanguage==="en"?"MAX LEVEL":"МАКС. УРОВЕНЬ"):(currentLanguage==="en"?"RESEARCH · ":"ИССЛЕДОВАТЬ · ")+Number(t.nextCost).toLocaleString("ru-RU")+" ◈";
+  return '<article class="technology-item"><div class="technology-item-top"><b>'+name+'</b><span class="technology-level">L'+t.level+'/'+t.maxLevel+' · +'+t.bonusPercent+'%</span></div><p>'+description+'</p><div class="technology-meta"><small>'+(currentLanguage==="en"?"Each level: +2% farm income":"Каждый уровень: +2% к доходу фермы")+'</small><button class="technology-btn" data-upgrade-technology="'+t.id+'" '+(!state.authenticated||state.busy||locked||max||state.coins<Number(t.nextCost)?"disabled":"")+'>'+action+'</button></div></article>';
+ }).join("")+'</div>';
+}
 function renderMiningPanel(){
  const now=Math.floor(Date.now()/1000),end=Number(state.miningCycleEndsAt||0),ready=!!state.miningClaimReady;
  const left=Math.max(0,end-now),h=Math.floor(left/3600),m=Math.floor(left%3600/60),s=left%60;
@@ -100,6 +112,7 @@ function renderMiningPanel(){
 }
 function render(){
  renderBaseUpgrade();
+ renderTechnologyCard();
  const baseLabel=$("baseLevelLabel");if(baseLabel)baseLabel.textContent=(currentLanguage==="en"?"YOUR BASE · LEVEL ":"ВАША БАЗА · УРОВЕНЬ ")+Number(state.base?.level||1);
  $("coins").textContent=accruedBalance().toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});$("gems").textContent=state.gems??0;$("playerLevel").textContent=String((state.progression||{}).level||1).padStart(2,"0");$("power").textContent=(state.power||0)+" TH/s";$("owned").textContent=(state.owned||0)+" / 10";$("rackCount").textContent=(state.owned||0)+"/10";$("earning").textContent=Number(state.ratePerHour||0).toFixed(2);
  renderMiningPanel();
@@ -120,6 +133,13 @@ $("baseUpgradeCard")?.addEventListener("click",async ev=>{
  btn.disabled=true;state.busy=true;
  try{const d=await api("/api/base/upgrade",{});state={...state,...d,authenticated:true};notice(currentLanguage==="en"?"Base upgraded successfully!":"Майнинг-база улучшена! Прогресс сохранён.");}
  catch(e){notice((currentLanguage==="en"?"Base upgrade failed: ":"Не удалось улучшить базу: ")+e.message);}
+ finally{state.busy=false;render()}
+});
+$("technologyCard")?.addEventListener("click",async ev=>{
+ const btn=ev.target.closest("[data-upgrade-technology]");if(!btn||btn.disabled||state.busy)return;
+ btn.disabled=true;state.busy=true;
+ try{const d=await api("/api/technology/upgrade",{technology_id:btn.dataset.upgradeTechnology});state={...state,...d,authenticated:true};notice(currentLanguage==="en"?"Technology upgraded. Farm efficiency increased.":"Технология улучшена. Доходность фермы повышена.");}
+ catch(e){notice((currentLanguage==="en"?"Research failed: ":"Не удалось провести исследование: ")+e.message);}
  finally{state.busy=false;render()}
 });
 async function api(path,body){

@@ -218,3 +218,17 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 .referral-pool-grid span{color:#9bb6c9;font-size:10px;font-weight:800}
 .referral-pool-card small{display:block;margin-top:10px;color:#b8d0df;font-size:11px;line-height:1.45}
 .referral-pool-card p{margin:8px 0 0;color:#7895aa;font-size:10px;line-height:1.45}
+.technology-card{margin-top:13px;padding:15px;background:linear-gradient(145deg,#17263e,#111c30);border:1px solid #405a80;border-radius:14px;box-shadow:0 8px 24px #0002}
+.technology-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.technology-head h3{margin:5px 0;font-size:16px;color:#f2f7ff}
+.technology-head p,.technology-item p{margin:0;color:#9eb0cd;font-size:10px;line-height:1.45}
+.technology-total{padding:7px 10px;border-radius:9px;background:#173d3a;color:#7af0b9;font-size:12px;font-weight:900;white-space:nowrap}
+.technology-list{display:grid;gap:9px}
+.technology-item{padding:11px;border:1px solid #344d70;border-radius:10px;background:#0e192b}
+.technology-item-top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}
+.technology-item-top b{font-size:12px}
+.technology-level{font-size:10px;color:#70e7f4;font-weight:800}
+.technology-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px}
+.technology-meta small{color:#93a8c9;font-size:9px}
+.technology-btn{border:1px solid #4d9cae;border-radius:8px;background:#17394a;color:#8cecff;padding:8px 10px;font-size:9px;font-weight:900}
+.technology-btn:disabled{opacity:.42}

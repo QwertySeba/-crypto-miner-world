@@ -110,5 +110,46 @@ class StarsRefundReleaseTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT refund_attempts FROM star_payments").fetchone()[0], 2)
 
 
+
+    def test_autoclaim_concurrent_invoices_grant_once_and_refund_competitor(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        self.assertIn("auto_claim=0 AND EXISTS(SELECT 1 FROM star_payments", worker)
+        self.assertIn("autoclaim_duplicate_refund_failed", worker)
+        self.assertIn('payload.startsWith("autoclaim:")', worker)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE players(telegram_id TEXT PRIMARY KEY, auto_claim INTEGER NOT NULL DEFAULT 0)")
+        db.execute("""CREATE TABLE star_payments(
+            payload TEXT PRIMARY KEY, telegram_id TEXT, amount INTEGER,
+            currency TEXT, status TEXT, charge_id TEXT, paid_at TEXT,
+            refund_attempts INTEGER NOT NULL DEFAULT 0, refund_locked_until INTEGER,
+            refund_last_error TEXT, refunded_at TEXT
+        )""")
+        db.execute("CREATE TABLE transactions(telegram_id TEXT, type TEXT, asset TEXT, amount INTEGER, reference TEXT)")
+        db.execute("INSERT INTO players VALUES('123',0)")
+        db.executemany(
+            "INSERT INTO star_payments(payload,telegram_id,amount,currency,status) VALUES(?, '123', 250, 'XTR', 'pending')",
+            [("autoclaim:first",), ("autoclaim:second",)]
+        )
+        activate_sql = """UPDATE players SET auto_claim=1
+            WHERE telegram_id=? AND auto_claim=0 AND EXISTS(
+                SELECT 1 FROM star_payments WHERE payload=? AND telegram_id=?
+                AND status='pending' AND amount=250 AND currency='XTR')"""
+        paid_sql = """UPDATE star_payments SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP
+            WHERE payload=? AND telegram_id=? AND status='pending' AND changes()>0"""
+        for payload, charge in (("autoclaim:first", "charge-first"), ("autoclaim:second", "charge-second")):
+            activation = db.execute(activate_sql, ("123", payload, "123"))
+            paid = db.execute(paid_sql, (charge, payload, "123"))
+            if paid.rowcount:
+                db.execute("INSERT INTO transactions VALUES('123','purchase','stars',-250,?)", (payload,))
+            else:
+                db.execute("""UPDATE star_payments SET status='refund_pending',charge_id=?,
+                    refund_attempts=refund_attempts+1 WHERE payload=? AND telegram_id=? AND status='pending'""",
+                    (charge, payload, "123"))
+        self.assertEqual(db.execute("SELECT auto_claim FROM players").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM star_payments WHERE status='paid'").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM star_payments WHERE status='refund_pending'").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions WHERE type='purchase'").fetchone()[0], 1)
+
 if __name__ == "__main__":
     unittest.main()

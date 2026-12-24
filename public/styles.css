@@ -232,3 +232,30 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 .technology-meta small{color:#93a8c9;font-size:9px}
 .technology-btn{border:1px solid #4d9cae;border-radius:8px;background:#17394a;color:#8cecff;padding:8px 10px;font-size:9px;font-weight:900}
 .technology-btn:disabled{opacity:.42}
+
+/* Dungeon expeditions */
+.dungeon-overview,.dungeon-run-card,.dungeon-materials,.dungeon-difficulty-card,.dungeon-event-card{border:1px solid #3b5278;border-radius:14px;background:linear-gradient(145deg,#1b2942,#121e32);padding:14px;margin:0 0 12px}
+.dungeon-overview{background:radial-gradient(ellipse at 80% 0,#294a70,#17263e 70%)}
+.dungeon-overview-head,.dungeon-floor-line,.dungeon-event-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dungeon-overview h2,.dungeon-run-card h3{margin:6px 0;font-size:17px}
+.dungeon-muted{color:#91a5c4;font-size:10px;line-height:1.55}
+.dungeon-key-count{font-size:20px;font-weight:900;color:#ffe08b}
+.dungeon-difficulty-grid,.dungeon-route-grid{display:grid;grid-template-columns:1fr;gap:9px;margin-top:12px}
+.dungeon-difficulty-card b,.dungeon-route-card b{display:block;font-size:12px;margin-bottom:5px}
+.dungeon-difficulty-card p,.dungeon-route-card p{font-size:10px;line-height:1.45;color:#9eafce;margin:0 0 10px}
+.dungeon-difficulty-card button,.dungeon-route-card button{width:100%;border:1px solid #5685b9;border-radius:8px;padding:11px;background:linear-gradient(100deg,#294b79,#315d91);color:#fff;font-size:10px;font-weight:900}
+.dungeon-difficulty-card button:disabled,.dungeon-route-card button:disabled{opacity:.4}
+.dungeon-progress{height:8px;background:#0d1728;border-radius:99px;overflow:hidden;margin:10px 0}
+.dungeon-progress i{display:block;height:100%;background:linear-gradient(90deg,#4b91ff,#65e7db);border-radius:99px}
+.dungeon-route-card{display:flex;gap:10px;align-items:center;border:1px solid #3b5278;border-radius:12px;padding:12px;background:#142239}
+.dungeon-route-icon{width:42px;height:42px;border-radius:10px;background:#203d5c;display:grid;place-items:center;font-size:21px;flex-shrink:0}
+.dungeon-route-copy{flex:1;min-width:0}
+.dungeon-route-card button{width:auto;min-width:84px;padding:10px 8px}
+.dungeon-event-card{border-color:#3a8b80;background:linear-gradient(120deg,#143b3c,#172a3d)}
+.dungeon-event-card b{font-size:12px}
+.dungeon-event-card p{font-size:10px;line-height:1.55;color:#b5c9d8}
+.dungeon-material-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.dungeon-material-item{display:flex;align-items:center;gap:7px;background:#101b2c;border:1px solid #344765;border-radius:9px;padding:9px;font-size:10px}
+.dungeon-material-item strong{margin-left:auto;color:#ffe08b}
+.dungeon-tag{font-size:8px;letter-spacing:1px;color:#75e8c1;border:1px solid #397d71;border-radius:5px;padding:4px 6px}
+@media(min-width:420px){.dungeon-difficulty-grid{grid-template-columns:repeat(3,1fr)}}

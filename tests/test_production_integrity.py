@@ -73,6 +73,34 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("No fixed 500-token bonus", app)
 
 
+    def test_base_technology_research_is_bounded_coin_only_and_additive(self):
+        worker = (ROOT / "worker.js").read_text(encoding="utf-8")
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        migration = (ROOT / "migrations" / "0007_player_technologies.sql").read_text(encoding="utf-8")
+        self.assertIn('if(url.pathname==="/api/technology/upgrade"&&req.method==="POST")', worker)
+        self.assertIn("Math.min(9,Number(row?.total||0))*0.02", worker)
+        self.assertIn("costs:[2000,6000,15000]", worker)
+        self.assertIn("requiredBaseLevel:1", worker)
+        self.assertIn("requiredBaseLevel:2", worker)
+        self.assertIn("requiredBaseLevel:3", worker)
+        self.assertIn('api("/api/technology/upgrade"', app)
+        self.assertIn('id="technologyCard"', html)
+        self.assertIn("CREATE TABLE IF NOT EXISTS player_technologies", migration)
+        self.assertIn("CHECK (level BETWEEN 0 AND 3)", migration)
+        technology_route = worker[worker.index('if(url.pathname==="/api/technology/upgrade"'):worker.index('if(url.pathname==="/api/miner/upgrade"')]
+        self.assertNotIn("telegram_stars", technology_route)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE players(telegram_id TEXT PRIMARY KEY)")
+        db.executescript(migration)
+        db.executescript(migration)
+        db.execute("INSERT INTO players VALUES('player-1')")
+        db.execute("INSERT INTO player_technologies(telegram_id,technology_id,level) VALUES('player-1','cooling',3)")
+        self.assertEqual(db.execute("SELECT SUM(level) FROM player_technologies WHERE telegram_id='player-1'").fetchone()[0], 3)
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO player_technologies(telegram_id,technology_id,level) VALUES('player-1','cooling',4)")
+
     def test_balanced_coins_economy_costs_and_preserves_stars_prices(self):
         worker = (ROOT / "worker.js").read_text(encoding="utf-8")
         app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")

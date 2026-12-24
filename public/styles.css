@@ -232,3 +232,46 @@ button:focus-visible{outline:2px solid #79eaff;outline-offset:3px}
 .technology-meta small{color:#93a8c9;font-size:9px}
 .technology-btn{border:1px solid #4d9cae;border-radius:8px;background:#17394a;color:#8cecff;padding:8px 10px;font-size:9px;font-weight:900}
 .technology-btn:disabled{opacity:.42}
+
+
+/* Crypto Miner World — premium visual system v1 */
+:root{color-scheme:dark;--bg:#071018;--panel:#0d1a23;--line:#1d3b46;--text:#f2fbfa;--muted:#91a9ad;--mint:#69f0d0;--cyan:#68cfff;--gold:#f3cf83}
+html{background:var(--bg)}
+body{background:radial-gradient(ellipse at 50% -18%,rgba(36,133,126,.25),transparent 48%),radial-gradient(ellipse at 100% 30%,rgba(35,91,117,.12),transparent 42%),linear-gradient(180deg,#08131b 0%,#071018 62%,#060d14 100%);color:var(--text)}
+.app{max-width:590px;padding:14px 15px calc(112px + env(safe-area-inset-bottom))}
+.topbar{padding:7px 2px 15px;margin:0 0 15px;border-bottom:1px solid rgba(104,207,255,.12)}
+.brand{gap:12px;letter-spacing:1.7px}.brand-icon{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#8effdf,#36bca9 58%,#267d87);color:#061a1c;box-shadow:0 0 28px rgba(67,235,203,.22),inset 0 1px rgba(255,255,255,.65)}
+.brand b{font-size:13px;color:#f2fffc}.brand small{color:#8aa6a8}.brand small i{color:var(--mint)}
+.language-toggle{border:1px solid #2b5960!important;border-radius:10px!important;background:#10252c!important;color:var(--mint)!important;padding:8px 11px!important;font-weight:900!important}
+.level{background:linear-gradient(145deg,#102630,#0d1b25);border:1px solid #28515b;border-radius:12px;padding:6px 12px}.level small{color:#8ba8ab}.level b{color:var(--mint)}
+.stats{gap:8px}.stat{background:linear-gradient(145deg,rgba(17,39,48,.96),rgba(10,25,34,.98));border:1px solid #20404a;border-radius:15px;padding:12px 10px;box-shadow:inset 0 1px rgba(255,255,255,.035),0 8px 22px rgba(0,0,0,.12)}
+.stat span{color:#9bb7b9;font-size:9px;letter-spacing:.55px}.stat b{color:#f3fffc;font-size:15px;font-variant-numeric:tabular-nums}
+.mining-hero,.hero{position:relative;overflow:hidden;border:1px solid #28525a!important;border-radius:22px!important;background:radial-gradient(ellipse at 88% 18%,rgba(87,231,201,.18),transparent 38%),linear-gradient(125deg,#12343a 0%,#10252f 54%,#142b3b 100%)!important;box-shadow:0 18px 38px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.06)}
+.mining-hero{margin:18px 0 8px;padding:22px 18px;min-height:208px}.mining-hero:after{content:"";position:absolute;inset:auto -25px -90px auto;width:230px;height:190px;border:1px solid rgba(105,240,208,.12);border-radius:50%;box-shadow:0 0 0 18px rgba(105,240,208,.025),0 0 0 38px rgba(105,240,208,.02);pointer-events:none}
+.mining-hero-copy{position:relative;z-index:1;max-width:76%}.eyebrow{color:var(--mint);font-size:9px;letter-spacing:2px}
+.mining-hero h1,.hero h1,.page-head h1{font-size:27px;line-height:1.13;letter-spacing:-.8px;color:#f4fffc}.mining-hero h1 em,.hero h1 em,.page-head h1 em{color:var(--mint)}
+.mining-hero p,.hero p,.page-head p{color:#a7c0c1;font-size:11px;line-height:1.55}.mining-hero-art{filter:drop-shadow(0 0 22px rgba(105,240,208,.32));color:#8affdf}.mining-hero-art span{color:#f3cf83}
+.section-title{margin:23px 1px 12px;color:#d9eeeb;font-size:10px;letter-spacing:1.2px}.online{color:var(--mint)}
+.room{height:245px;border:1px solid #28515b;border-radius:19px;background:linear-gradient(rgba(102,207,198,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(102,207,198,.035) 1px,transparent 1px),radial-gradient(ellipse at 50% 45%,#1d4650,#102832 65%,#0b1a23);background-size:24px 24px,24px 24px,auto;box-shadow:inset 0 0 55px rgba(85,226,205,.07),0 12px 28px rgba(0,0,0,.15)}
+.room-glow{background:rgba(77,226,198,.18)}.rack{background:linear-gradient(180deg,#142a35,#09151e);border-color:#587d82;box-shadow:0 12px 0 #071018,0 0 28px rgba(74,220,199,.15)}
+.rack-top{color:#a5c1c1}.rack-top span:last-child{color:var(--mint)}.slot{border-color:#3a6268;background:linear-gradient(145deg,#173943,#102630);color:#83aaa9;border-radius:8px}.slot:active{border-color:var(--mint)}.slot.filled{border-color:#4dbda9;background:linear-gradient(145deg,#20534f,#15313a)}
+.rack-base{background:#52787b}.floor{background:repeating-linear-gradient(90deg,#0d202a 0 27px,#122b34 27px 54px);border-color:#31535a}.room-label{color:#8cb0ae}
+.earnings{background:linear-gradient(110deg,#10352f,#102c32)!important;border:1px solid #28695d!important;border-radius:16px;padding:15px 16px;box-shadow:0 8px 25px rgba(0,0,0,.16)}.earnings small{color:#9ac8bb}.earnings b{color:#83f3c4;font-size:26px}
+.miner-card,.inventory-item,.task-card,.feature-card,.profile-hero,.profile-stats>div,.profile-details,.profile-progression,.profile-note,.base-upgrade-card,.technology-card,.mining-cycle-card,.snapshot-dashboard-card,.snapshot-score-card,.referral-panel,.referral-token-card,.season-panel,.rating-prize{background:linear-gradient(145deg,#112630,#0c1c26)!important;border:1px solid #23444d!important;border-radius:17px!important;box-shadow:0 9px 24px rgba(0,0,0,.13),inset 0 1px rgba(255,255,255,.025)}
+.miner-card{padding:14px}.miner-art{background:linear-gradient(145deg,#173c43,#102630)!important;border:1px solid #3b6a6b!important;border-radius:13px!important}
+.miner-info>b,.task-copy b,.feature-card b{color:#f0fffb}.miner-info small,.task-copy p,.feature-card p{color:#9bb5b6}.miner-price{border-color:#24434b}.miner-price b,.task-reward{color:var(--gold)}
+.primary-btn{background:linear-gradient(100deg,#27a991,#4ad7b7)!important;color:#06201d!important;border:1px solid rgba(154,255,224,.35);border-radius:12px;box-shadow:0 7px 20px rgba(47,207,174,.19);font-weight:950}
+.upgrade-btn,.task-claim{background:linear-gradient(110deg,#174f4e,#1c7d70)!important;border:1px solid #398e80!important;border-radius:10px;color:#eafff8}
+.task-card{padding:14px}.task-icon,.feature-icon{background:linear-gradient(145deg,#19454a,#123039);color:var(--mint);border:1px solid #2c5e60}.task-done{color:var(--mint)}
+.mining-cycle-card{padding:17px}.mining-cycle-head h2,.snapshot-dashboard-head h2,.snapshot-score-head h2{color:#effffb}.mining-timer{color:var(--mint);text-shadow:0 0 24px rgba(105,240,208,.22)}
+.auto-claim-btn{background:#183c3d!important;border:1px solid #3a8278!important;color:#a6ffe4!important;border-radius:10px}
+.profile-avatar{background:linear-gradient(145deg,#8effdf,#35bca9 58%,#267d87);border-color:#b9ffed;box-shadow:0 0 22px rgba(79,224,193,.3)}.profile-identity span{color:var(--mint)}.profile-status{color:var(--mint)}
+.profile-xp-track{background:#091820;border-color:#28505a}.profile-xp-track i{background:linear-gradient(90deg,#32b89f,#72f2d2);box-shadow:0 0 12px rgba(84,235,200,.42)}
+.bottom-nav{background:rgba(7,18,25,.94)!important;border-top:1px solid #23434b!important;backdrop-filter:blur(20px);padding-top:10px;box-shadow:0 -10px 28px rgba(0,0,0,.2)}
+.bottom-nav button{color:#79979a}.bottom-nav button.active{color:var(--mint)}.bottom-nav button.active span{text-shadow:0 0 14px rgba(105,240,208,.5)}
+.page-head{padding:25px 4px 18px}.page-head h1{font-size:29px}.rating-prize b,.season-top h2{color:var(--gold)}
+.leader-row,.leader-me,.leader-tabs button{background:#0d2029!important;border-color:#23434b!important}.leader-tabs button.active{background:#174a48!important;border-color:#4abfa7!important;color:#eafff8}
+input{background:#091820!important;border-color:#31545a!important;color:#eafff8!important}
+button{transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}button:active{filter:brightness(1.13)}
+@media(max-width:380px){.app{padding-left:12px;padding-right:12px}.mining-hero{padding:19px 15px}.mining-hero-copy{max-width:79%}.stat{padding:10px 8px}.stat b{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}

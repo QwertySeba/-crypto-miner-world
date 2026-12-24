@@ -263,6 +263,15 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-de
 document.addEventListener("click",async ev=>{if(ev.target.id==="sponsorAdminRefresh")await loadSponsorAdminData()});
 $("sponsorTaskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-sponsor-claim]");if(!btn||btn.disabled)return;btn.disabled=true;btn.textContent="ОТПРАВЛЯЕМ…";try{const d=await api("/api/sponsor-tasks",{task_id:btn.dataset.sponsorClaim});notice(d.status==="pending"?"Задание отправлено на проверку.":"Задание подтверждено: награда начислена!");await refreshProfile()}catch(e){notice("Не удалось выполнить задание: "+e.message)}finally{await refreshSponsorTasks()}});
 for(let i=0;i<10;i++)$("slot"+i)?.addEventListener("click",()=>{const all=(state.miners||[]).flatMap(m=>(m.instances||[]).map(x=>({m,x})));const found=all[i];notice(found?found.m.name+" · "+(Number(found.m.power)+Number(found.x.upgrade_level||0)*5)+" TH/s · уровень "+found.x.upgrade_level+"/5":"Пустой слот. Приобретите майнер в магазине.")});
+$("dungeonPanel")?.addEventListener("click",async ev=>{
+ const start=ev.target.closest("[data-dungeon-start]"),choice=ev.target.closest("[data-dungeon-choice]");if((!start&&!choice)||state.dungeonBusy)return;
+ state.dungeonBusy=true;renderDungeons();
+ try{const result=start?await api("/api/dungeons/start",{difficulty:start.dataset.dungeonStart}):await api("/api/dungeons/choose",{run_id:state.dungeons?.activeRun?.runId,route_id:choice.dataset.dungeonChoice});state.dungeons=result;
+  if(result.completed){await refreshProfile();notice((currentLanguage==="en"?"Expedition complete! Reward: ":"Экспедиция завершена! Награда: ")+Number(result.coinReward||0)+" Coins")}
+  else if(result.actionResult)notice(currentLanguage==="en"?"Floor explored.":"Этаж исследован.");else notice(currentLanguage==="en"?"Expedition started.":"Экспедиция началась.");
+ }catch(e){notice((currentLanguage==="en"?"Expedition error: ":"Ошибка экспедиции: ")+e.message);try{state.dungeons=await api("/api/dungeons")}catch{}}
+ finally{state.dungeonBusy=false;renderDungeons()}
+});
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{
  const tab=btn.dataset.tab;if(tab==="dungeons"&&state.authenticated)refreshDungeons();if(tab==="rating"&&state.authenticated){refreshLeaderboard(state.leaderboardType||"weekly");refreshSeason();refreshReferrals()}document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
 }));

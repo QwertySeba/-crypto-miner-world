@@ -62,3 +62,12 @@ Repository variable:
 ## Database
 
 D1 database: `crypto-miner-world`. Схема и исторические данные хранятся в Cloudflare D1. Изменения продукта не должны сбрасывать аккаунты, балансы, историю транзакций, реферальные записи или подтверждённый Snapshot-прогресс.
+
+
+## Telegram Stars: terms and payment support
+
+- Before opening a Stars invoice, the Mini App displays the purchase terms and requires an explicit checkbox confirmation.
+- Each invoice stores the accepted terms version and timestamp; pre-checkout rejects invoices without current acceptance.
+- In the bot chat, \`/terms\` displays the purchase terms and \`/paysupport\` provides the configured administrator contact.
+- Users can send a support description with \`/paysupport <description>\`; the bot forwards it to the configured \`SPONSOR_ADMIN_IDS\`.
+- Telegram Support cannot resolve purchases made through this bot; payment questions are handled by the Crypto Miner World developer.

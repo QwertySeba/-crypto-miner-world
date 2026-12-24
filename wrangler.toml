@@ -13,7 +13,7 @@ database_name = "crypto-miner-world"
 database_id = "0698cbe6-dba4-452d-9ab0-2dfe8996a06a"
 
 [triggers]
-crons = ["* * * * *", "0 0 * * *", "0 18 * * *", "5 0 * * 1"]
+crons = ["* * * * *", "0 0 * * *", "0 21 * * *", "5 0 * * 1"]
 
 [vars]
 PROGRESS_OUTBOX_ENABLED = "1"

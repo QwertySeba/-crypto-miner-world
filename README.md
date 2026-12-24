@@ -78,6 +78,18 @@ D1 database: `crypto-miner-world`. Схема и исторические дан
 The future referral pool is separate from the fixed 500-token inviter and invitee bonuses for a qualified direct referral. The approved pool split is 70% for level 1 and 30% for level 2. The pool size, allocation formula within each level, and Snapshot date remain unannounced; no token allocation is calculated or promised by the current UI.
 
 
-## Proposed mining economy scale (approval required)
+## Current mining economy
 
-A proposed 2x scale doubles miner purchase prices and hourly income, miner upgrade costs and per-level income bonus, and base upgrade costs. It leaves Stars prices, player Coins balances, miner inventory, base levels, and referral/task rewards unchanged. The price-to-income payback ratios remain unchanged. The change is not active until the data migration \`0006_mining_economy_scale_2x.sql\` is applied and the release is approved.
+The active 2x mining economy is live in production:
+
+| Miner | Price | Income per hour |
+| --- | ---: | ---: |
+| Common | 1,000 Coins | 6 Coins |
+| Rare | 5,000 Coins | 36 Coins |
+| Epic | 16,000 Coins | 130 Coins |
+| Legendary | 44,000 Coins | 400 Coins |
+| Mythic | 90,000 Coins | 900 Coins |
+
+Each miner can be upgraded individually up to level 5. Upgrade costs are 1,000 × (current level + 1) Coins; each level adds 3 Coins/hour and retains the existing +5 TH/s power bonus. Base upgrades cost 1,000 / 3,000 / 8,000 / 20,000 Coins for levels 2–5. Base income multipliers remain 1.00× / 1.10× / 1.25× / 1.45× / 1.70×.
+
+Telegram Stars prices are separate and unchanged. Existing player balances, equipment, upgrade levels, base levels, transactions, referrals and Snapshot history are preserved by economy releases.

@@ -43,3 +43,61 @@ body{background:radial-gradient(ellipse at 50% -18%,#153d4a 0,#091821 44%,#050d1
 .bottom-nav{background:rgba(5,16,22,.94);border-top:1px solid var(--line);backdrop-filter:blur(18px)}
 .bottom-nav button.active{color:var(--neo);text-shadow:0 0 12px #45e8e655}
 @media(max-width:390px){.mining-hero{grid-template-columns:minmax(0,1fr) 92px;padding:16px 13px}.mining-hero-art{width:90px;font-size:55px}.miner-product-top{grid-template-columns:62px minmax(0,1fr);}.miner-product-art{width:62px;height:62px}.miner-product-price{grid-column:2;text-align:left}.miner-yield>div b{font-size:11px}}
+
+
+/* Mobile layout repair: equipment cards and fixed bottom navigation */
+*,*::before,*::after{box-sizing:border-box}
+.shop-grid{grid-template-columns:minmax(0,1fr);gap:12px;width:100%;min-width:0}
+.miner-card.miner-product-card{width:100%;min-width:0;max-width:100%;overflow:hidden;grid-template-columns:minmax(0,1fr)}
+.miner-product-top{width:100%;min-width:0;grid-template-columns:clamp(54px,17vw,72px) minmax(0,1fr) minmax(72px,auto);gap:9px}
+.miner-product-art{width:100%;height:auto;aspect-ratio:1;min-width:0}
+.miner-product-top .miner-info{min-width:0;overflow-wrap:anywhere}
+.miner-product-top .miner-info>b{overflow-wrap:anywhere;word-break:normal}
+.miner-product-top .miner-info small{line-height:1.35;overflow-wrap:anywhere}
+.miner-product-price{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.miner-product-price b{font-size:clamp(11px,3vw,13px);overflow-wrap:anywhere}
+.miner-product-description{min-width:0;overflow-wrap:anywhere;word-break:normal}
+.miner-card .miner-yield{width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.miner-yield>div{min-width:0;overflow:hidden}
+.miner-yield>div b,.miner-yield>div span{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.miner-yield>div b{font-size:clamp(10px,2.9vw,12px);line-height:1.25}
+.miner-yield>div small{font-size:clamp(6px,1.8vw,7px);letter-spacing:.35px;overflow-wrap:anywhere}
+.miner-buy-row{width:100%;min-width:0;grid-template-columns:minmax(0,1fr) auto;gap:7px}
+.miner-buy-row button{min-width:0;max-width:100%;padding:8px 9px;font-size:clamp(8px,2.5vw,10px);white-space:normal;line-height:1.2;overflow-wrap:anywhere}
+.miner-buy-row .stars-buy-btn{white-space:nowrap;padding-inline:9px}
+.bottom-nav{
+ left:0;right:0;bottom:0;transform:none;width:100%;max-width:620px;margin-inline:auto;
+ grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;
+ padding:7px 8px calc(7px + env(safe-area-inset-bottom));
+ border-left:0;border-right:0;border-radius:17px 17px 0 0;
+}
+.bottom-nav button{
+ min-width:0;width:100%;min-height:55px;gap:4px;padding:6px 1px;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ border:1px solid transparent;border-radius:12px;
+}
+.bottom-nav button span{display:block;font-size:20px;line-height:1.05;height:21px}
+.bottom-nav button small{
+ display:block;max-width:100%;font-size:clamp(7px,2vw,9px);
+ line-height:1.15;letter-spacing:.25px;text-align:center;white-space:nowrap;
+}
+.bottom-nav button.active{border-color:rgba(82,232,226,.22);background:linear-gradient(180deg,rgba(73,224,198,.15),rgba(73,224,198,.035))}
+@media(max-width:390px){
+ .miner-product-top{grid-template-columns:56px minmax(0,1fr);align-items:center}
+ .miner-product-art{width:56px;height:56px}
+ .miner-product-price{grid-column:2;grid-row:2;text-align:left;display:flex;align-items:baseline;gap:7px}
+ .miner-product-price small{display:inline}
+ .miner-product-price b{font-size:12px}
+ .miner-yield{padding:9px 0}
+ .miner-buy-row{grid-template-columns:minmax(0,1fr) auto}
+ .bottom-nav{gap:1px;padding-inline:5px}
+ .bottom-nav button{min-height:52px}
+ .bottom-nav button span{font-size:19px}
+ .bottom-nav button small{font-size:7px;letter-spacing:0}
+}
+@media(max-width:340px){
+ .miner-yield{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .miner-buy-row{grid-template-columns:minmax(0,1fr)}
+ .miner-buy-row .stars-buy-btn{width:100%}
+ .bottom-nav button small{font-size:6.5px}
+}

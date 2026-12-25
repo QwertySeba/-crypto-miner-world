@@ -101,3 +101,75 @@ body{background:radial-gradient(ellipse at 50% -18%,#153d4a 0,#091821 44%,#050d1
  .miner-buy-row .stars-buy-btn{width:100%}
  .bottom-nav button small{font-size:6.5px}
 }
+
+
+/* Premium Tech equipment cards — clean editorial layout */
+.shop-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.miner-card.miner-product-card{
+ position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;
+ width:100%;min-width:0;padding:15px;overflow:hidden;
+ border:1px solid rgba(126,185,196,.19);border-radius:20px;
+ background:linear-gradient(155deg,#14232c 0%,#0d1921 52%,#0a141c 100%);
+ box-shadow:0 10px 26px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.045);
+}
+.miner-card.miner-product-card:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(180deg,#66e6df,#368ca8 58%,transparent);opacity:.85}
+.miner-product-top{
+ display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;
+ align-items:center;column-gap:13px;row-gap:7px;min-width:0
+}
+.miner-product-art{
+ grid-column:1;grid-row:1/3;width:88px;height:96px;aspect-ratio:auto;
+ display:grid;place-items:center;overflow:hidden;border:1px solid rgba(132,190,199,.18);
+ border-radius:15px;background:linear-gradient(145deg,#203640,#111f28 70%);
+ box-shadow:inset 0 1px rgba(255,255,255,.06)
+}
+.miner-product-art:after{content:"";position:absolute}
+.miner-product-art>*{max-width:90%;max-height:90%;filter:drop-shadow(0 5px 9px rgba(0,0,0,.35))}
+.miner-product-top .miner-info{grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.miner-product-top .miner-info .rarity{padding:3px 7px;border-radius:5px;background:rgba(95,180,185,.11);font-size:8px;letter-spacing:1px}
+.miner-product-top .miner-info>b{font-size:15px;line-height:1.2;font-weight:750;color:#f0f7f8;overflow-wrap:anywhere}
+.miner-product-top .miner-info small{font-size:10px;line-height:1.35;color:#91a9b2}
+.miner-product-top .miner-info small strong{color:#d7e8eb;font-weight:650}
+.miner-product-price{grid-column:2;grid-row:2;display:flex;align-items:baseline;gap:8px;text-align:left;white-space:normal;min-width:0}
+.miner-product-price small{font-size:8px;letter-spacing:1px;color:#829ba5}
+.miner-product-price b{font-size:15px;line-height:1.1;color:#d9f4f1;font-weight:750;overflow-wrap:anywhere}
+.miner-product-price i{font-style:normal;color:#72dcd4}
+.miner-product-description{padding:10px 11px;border:1px solid rgba(137,176,187,.12);border-radius:10px;background:rgba(255,255,255,.025);font-size:10px;line-height:1.5;color:#a6bbc1;overflow-wrap:anywhere}
+.miner-card .miner-yield{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
+ margin:0;padding:0;border:0
+}
+.miner-yield>div{
+ min-width:0;display:flex;flex-direction:column;gap:5px;padding:10px 8px;
+ border:1px solid rgba(132,180,190,.13);border-radius:10px;
+ background:linear-gradient(155deg,rgba(30,53,63,.8),rgba(17,32,41,.8))
+}
+.miner-yield>div small{font-size:7px;line-height:1.25;letter-spacing:.65px;color:#829da6;white-space:normal}
+.miner-yield>div b{font-size:13px;line-height:1.2;color:#edf8f8;font-weight:750;overflow-wrap:anywhere;word-break:normal}
+.miner-yield>div span{font-size:8px;color:#8da8b0}
+.miner-yield>div:last-child b{font-size:11px;line-height:1.3}
+.miner-buy-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,.42fr);gap:8px;min-width:0}
+.miner-buy-row button{min-width:0;min-height:42px;padding:9px 10px;border-radius:10px;font-size:10px;font-weight:750;letter-spacing:.25px;line-height:1.2;white-space:normal}
+.miner-buy-row .primary-btn{background:linear-gradient(110deg,#5adbd2,#8ce6d6);color:#082027;box-shadow:none}
+.miner-buy-row .stars-buy-btn{border:1px solid rgba(216,184,111,.35);background:rgba(164,125,53,.12);color:#e8cc8e}
+.miner-buy-row button:disabled{opacity:.42;filter:saturate(.5)}
+@media(max-width:390px){
+ .miner-card.miner-product-card{padding:12px;gap:11px}
+ .miner-product-top{grid-template-columns:76px minmax(0,1fr);column-gap:10px}
+ .miner-product-art{width:76px;height:86px}
+ .miner-product-top .miner-info>b{font-size:13px}
+ .miner-product-price b{font-size:13px}
+ .miner-yield{gap:5px}
+ .miner-yield>div{padding:9px 6px}
+ .miner-yield>div b{font-size:11px}
+ .miner-yield>div:last-child b{font-size:10px}
+ .miner-buy-row{grid-template-columns:minmax(0,1fr) 92px}
+ .miner-buy-row button{font-size:9px;padding-inline:7px}
+}
+@media(max-width:340px){
+ .miner-product-top{grid-template-columns:66px minmax(0,1fr);column-gap:9px}
+ .miner-product-art{width:66px;height:76px}
+ .miner-yield{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .miner-buy-row{grid-template-columns:minmax(0,1fr)}
+ .miner-buy-row .stars-buy-btn{width:100%}
+}

@@ -881,6 +881,18 @@ export default{async fetch(req,env){
     return json({tasks:rows.results||[]});
    }
 
+   if(url.pathname==="/api/admin/sponsor-tasks/comment-setting"&&req.method==="POST"){
+    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const taskId=String(body.task_id||"").trim(),required=body.comment_required===true||body.comment_required===1||body.comment_required==="1";
+    if(!taskId)return json({error:"Не указан идентификатор задания."},400);
+    const task=await env.DB.prepare("SELECT task_id,title,comment_required FROM sponsor_tasks WHERE task_id=? AND deleted_at IS NULL").bind(taskId).first();
+    if(!task)return json({error:"Задание не найдено."},404);
+    await env.DB.prepare("UPDATE sponsor_tasks SET comment_required=?,updated_at=unixepoch() WHERE task_id=? AND deleted_at IS NULL").bind(required?1:0,taskId).run();
+    await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,details) VALUES(?,?,?,?)").bind(String(u.id),"task_comment_requirement_updated",taskId,JSON.stringify({title:task.title,comment_required:required})).run();
+    return json({success:true,task_id:taskId,comment_required:required});
+   }
    if(url.pathname==="/api/admin/sponsor-tasks/delete"&&req.method==="POST"){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);

@@ -429,10 +429,20 @@ async function ensureReferralProfile(env,telegramId,startParam){
  }
  throw new Error("Не удалось создать реферальный профиль после нескольких попыток");
 }
+function acquisitionSourceFromParam(startParam,referralProfile){
+ const raw=String(startParam||"").trim().toLowerCase();
+ if(referralProfile?.referred_by)return "referral";
+ const sources={src_instagram_reels:"instagram_reels",src_instagram_bio:"instagram_bio",src_telegram_channel:"telegram_channel",src_ads:"ads",src_other:"other"};
+ return sources[raw]||"direct";
+}
 async function player(env,u){
  const id=String(u.id);
- await env.DB.prepare("INSERT OR IGNORE INTO players(telegram_id,username,display_name,coins) VALUES(?,?,?,500)").bind(id,u.username||null,(u.first_name||"Player").slice(0,80)).run();
- await ensureReferralProfile(env,id,u.start_param);
+ const inserted=await env.DB.prepare("INSERT OR IGNORE INTO players(telegram_id,username,display_name,coins) VALUES(?,?,?,500)").bind(id,u.username||null,(u.first_name||"Player").slice(0,80)).run();
+ const referralProfile=await ensureReferralProfile(env,id,u.start_param);
+ if(inserted.meta?.changes){
+  const source=acquisitionSourceFromParam(u.start_param,referralProfile);
+  await env.DB.prepare("INSERT OR IGNORE INTO user_acquisitions(telegram_id,source,registered_at) VALUES(?,?,unixepoch())").bind(id,source).run();
+ }
  await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,'pixel-miner-1',0)").bind(id).run();
  await env.DB.prepare("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<10) INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT i.telegram_id,i.miner_id,i.upgrade_level FROM inventory i JOIN seq ON seq.n>(SELECT COUNT(*) FROM miner_instances x WHERE x.telegram_id=i.telegram_id AND x.miner_id=i.miner_id) AND seq.n<=i.quantity WHERE i.telegram_id=?").bind(id).run();
  await env.DB.prepare("UPDATE players SET mining_updated_at=unixepoch(),mining_cycle_started_at=CASE WHEN mining_cycle_started_at=0 THEN unixepoch() ELSE mining_cycle_started_at END,mining_cycle_ends_at=CASE WHEN mining_cycle_ends_at=0 THEN unixepoch()+14400 ELSE mining_cycle_ends_at END WHERE telegram_id=?").bind(id).run();
@@ -550,6 +560,14 @@ async function settleSeason(env){
 
 export default{async fetch(req,env){
  const url=new URL(req.url);
+ if(url.pathname.startsWith("/go/")&&req.method==="GET"){
+  const source=url.pathname.slice(4).toLowerCase();
+  const allowed=["instagram_reels","instagram_bio","telegram_channel","ads","other"];
+  if(!allowed.includes(source))return new Response("Not found",{status:404});
+  if(!env.DB)return new Response("Analytics unavailable",{status:503});
+  await env.DB.prepare("INSERT INTO acquisition_clicks(source,clicked_at) VALUES(?,unixepoch())").bind(source).run();
+  return Response.redirect("https://t.me/CryptoMinerWorld_bot?startapp=src_"+source,302);
+ }
  if(url.pathname==="/telegram/webhook"&&req.method==="POST")return handleTelegramUpdate(req,env);
  if(url.pathname.startsWith("/api/")){
   if(!env.DB||!env.BOT_TOKEN)return json({error:"Сервер не настроен"},503);
@@ -832,6 +850,29 @@ export default{async fetch(req,env){
     return json({success:true,reward:1000,xp:25,task_id:task,profile:await player(env,u)});
    }
 
+   if(url.pathname==="/api/admin/acquisition-analytics"&&req.method==="GET"){
+    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
+    const [total,newToday,new7d,new30d,signupRows,clickRows,referrals,dailyRows]=await Promise.all([
+     env.DB.prepare("SELECT COUNT(*) total FROM players").first(),
+     env.DB.prepare("SELECT COUNT(*) total FROM players WHERE date(created_at)=date('now')").first(),
+     env.DB.prepare("SELECT COUNT(*) total FROM players WHERE datetime(created_at)>=datetime('now','-7 days')").first(),
+     env.DB.prepare("SELECT COUNT(*) total FROM players WHERE datetime(created_at)>=datetime('now','-30 days')").first(),
+     env.DB.prepare("SELECT source,COUNT(*) registrations FROM user_acquisitions GROUP BY source").all(),
+     env.DB.prepare("SELECT source,COUNT(*) clicks FROM acquisition_clicks GROUP BY source").all(),
+     env.DB.prepare("SELECT COUNT(*) total FROM referral_profiles WHERE referred_by IS NOT NULL").first(),
+     env.DB.prepare("SELECT date(created_at) day,COUNT(*) registrations FROM players WHERE date(created_at)>=date('now','-13 days') GROUP BY date(created_at) ORDER BY day").all()
+    ]);
+    const registered=new Map((signupRows.results||[]).map(x=>[x.source,Number(x.registrations||0)]));
+    registered.set("referral",Number(referrals?.total||0));
+    const clicks=new Map((clickRows.results||[]).map(x=>[x.source,Number(x.clicks||0)]));
+    const labels={instagram_reels:"Instagram Reels",instagram_bio:"Instagram · профиль",telegram_channel:"Telegram-канал",ads:"Реклама",referral:"Реферальные ссылки",other:"Другие источники",direct:"Прямой переход"};
+    const sourceKeys=["instagram_reels","instagram_bio","telegram_channel","ads","referral","other","direct"];
+    const known=sourceKeys.reduce((sum,key)=>sum+(registered.get(key)||0),0),totalUsers=Number(total?.total||0);
+    const sources=sourceKeys.map(key=>({source:key,label:labels[key],clicks:clicks.get(key)||0,registrations:registered.get(key)||0}));
+    sources.push({source:"legacy_unknown",label:"Ранее зарегистрированы / источник неизвестен",clicks:0,registrations:Math.max(0,totalUsers-known)});
+    return json({totalUsers,newToday:Number(newToday?.total||0),new7d:Number(new7d?.total||0),new30d:Number(new30d?.total||0),sources,daily:(dailyRows.results||[]).map(x=>({day:x.day,registrations:Number(x.registrations||0)}))});
+   }
    if(url.pathname==="/api/admin/sponsor-tasks"&&req.method==="GET"){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт. Настройте SPONSOR_ADMIN_IDS в переменных Worker."},403);

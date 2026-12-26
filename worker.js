@@ -881,6 +881,18 @@ export default{async fetch(req,env){
     return json({tasks:rows.results||[]});
    }
 
+   if(url.pathname==="/api/admin/sponsor-tasks/comment-setting"&&req.method==="POST"){
+    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
+    let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
+    const taskId=String(body.task_id||"").trim(),required=body.comment_required===true||body.comment_required===1||body.comment_required==="1";
+    if(!taskId)return json({error:"Не указан идентификатор задания."},400);
+    const task=await env.DB.prepare("SELECT task_id,title,comment_required FROM sponsor_tasks WHERE task_id=? AND deleted_at IS NULL").bind(taskId).first();
+    if(!task)return json({error:"Задание не найдено."},404);
+    await env.DB.prepare("UPDATE sponsor_tasks SET comment_required=?,updated_at=unixepoch() WHERE task_id=? AND deleted_at IS NULL").bind(required?1:0,taskId).run();
+    await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,details) VALUES(?,?,?,?)").bind(String(u.id),"task_comment_requirement_updated",taskId,JSON.stringify({title:task.title,comment_required:required})).run();
+    return json({success:true,task_id:taskId,comment_required:required});
+   }
    if(url.pathname==="/api/admin/sponsor-tasks/delete"&&req.method==="POST"){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
@@ -904,7 +916,7 @@ export default{async fetch(req,env){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт. Настройте SPONSOR_ADMIN_IDS в переменных Worker."},403);
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
-    const title=String(body.title||"").trim(),description=String(body.description||"").trim(),sponsor=String(body.sponsor_name||"").trim();
+    const title=String(body.title||"").trim(),description=String(body.description||"").trim(),sponsor=String(body.sponsor_name||"").trim(),commentRequired=body.comment_required===true||body.comment_required==="1"||body.comment_required==="on";
     const taskId=String(body.task_id||crypto.randomUUID().replace(/-/g,"").slice(0,16)).toLowerCase();
     const taskType=String(body.task_type||"custom"),verification=String(body.verification_type||"manual_review"),target=body.verification_target==null?null:String(body.verification_target).trim(),link=body.link_url==null||body.link_url===""?null:String(body.link_url).trim();
     const rewardCoins=Math.max(0,Math.floor(Number(body.reward_coins)||0)),rewardXp=Math.max(0,Math.floor(Number(body.reward_xp)||0));
@@ -920,7 +932,7 @@ export default{async fetch(req,env){
     if((starts!==null&&!Number.isFinite(starts))||(ends!==null&&!Number.isFinite(ends))||(maxClaims!==null&&(!Number.isFinite(maxClaims)||maxClaims<1)))return json({error:"Некорректные даты или лимит."},400);
     if(starts!==null&&ends!==null&&ends<=starts)return json({error:"Дата окончания должна быть позже даты начала."},400);
     try{
-     await env.DB.prepare("INSERT INTO sponsor_tasks(task_id,sponsor_name,title,description,task_type,verification_type,verification_target,link_url,reward_coins,reward_xp,starts_at,ends_at,max_claims,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(taskId,sponsor,title,description,taskType,verification,target,link,rewardCoins,rewardXp,starts,ends,maxClaims,status).run();
+     await env.DB.prepare("INSERT INTO sponsor_tasks(task_id,sponsor_name,title,description,task_type,verification_type,verification_target,link_url,reward_coins,reward_xp,starts_at,ends_at,max_claims,status,comment_required) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(taskId,sponsor,title,description,taskType,verification,target,link,rewardCoins,rewardXp,starts,ends,maxClaims,status,commentRequired?1:0).run();
      await env.DB.prepare("INSERT INTO sponsor_admin_audit(admin_id,action,task_id,details) VALUES(?,?,?,?)").bind(String(u.id),"task_created",taskId,JSON.stringify({title,sponsor_name:sponsor,status,reward_coins:rewardCoins,reward_xp:rewardXp})).run();
     }catch(e){return json({error:"Не удалось создать задание. Возможно, такой task_id уже существует."},409)}
     return json({success:true,task_id:taskId,status});
@@ -928,7 +940,7 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/admin/sponsor-tasks/review"&&req.method==="GET"){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(Boolean);
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт. Настройте SPONSOR_ADMIN_IDS в переменных Worker."},403);
-    const rows=await env.DB.prepare("SELECT c.task_id,c.telegram_id,c.status,c.reward_coins,c.reward_xp,c.submitted_at,t.title,t.sponsor_name FROM sponsor_task_claims c JOIN sponsor_tasks t ON t.task_id=c.task_id WHERE c.status='pending' ORDER BY c.submitted_at ASC LIMIT 200").all();
+    const rows=await env.DB.prepare("SELECT c.task_id,c.telegram_id,c.status,c.reward_coins,c.reward_xp,c.submitted_at,c.comment,t.title,t.sponsor_name FROM sponsor_task_claims c JOIN sponsor_tasks t ON t.task_id=c.task_id WHERE c.status='pending' ORDER BY c.submitted_at ASC LIMIT 200").all();
     return json({claims:rows.results||[]});
    }
    if(url.pathname==="/api/admin/sponsor-tasks/review"&&req.method==="POST"){
@@ -976,7 +988,7 @@ export default{async fetch(req,env){
 
    if(url.pathname==="/api/sponsor-tasks"&&req.method==="GET"){
     const id=String(u.id);await player(env,u);
-    const rows=await env.DB.prepare("SELECT t.task_id,t.sponsor_name,t.title,t.description,t.task_type,t.verification_type,t.link_url,t.reward_coins,t.reward_xp,t.max_claims,c.status claim_status,(SELECT COUNT(*) FROM sponsor_task_claims x WHERE x.task_id=t.task_id AND x.status IN ('pending','approved')) claim_count FROM sponsor_tasks t LEFT JOIN sponsor_task_claims c ON c.task_id=t.task_id AND c.telegram_id=? WHERE t.deleted_at IS NULL AND t.status='active' AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) ORDER BY t.created_at DESC LIMIT 100").bind(id).all();
+    const rows=await env.DB.prepare("SELECT t.task_id,t.sponsor_name,t.title,t.description,t.task_type,t.verification_type,t.link_url,t.reward_coins,t.reward_xp,t.max_claims,t.comment_required,c.status claim_status,(SELECT COUNT(*) FROM sponsor_task_claims x WHERE x.task_id=t.task_id AND x.status IN ('pending','approved')) claim_count FROM sponsor_tasks t LEFT JOIN sponsor_task_claims c ON c.task_id=t.task_id AND c.telegram_id=? WHERE t.deleted_at IS NULL AND t.status='active' AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) ORDER BY t.created_at DESC LIMIT 100").bind(id).all();
     const tasks=(rows.results||[]).map(t=>({...t,available:!t.claim_status&&(t.max_claims===null||t.claim_count<t.max_claims)}));
     return json({tasks});
    }
@@ -985,6 +997,9 @@ export default{async fetch(req,env){
     const id=String(u.id),taskId=String(body.task_id||"");await player(env,u);
     const task=await env.DB.prepare("SELECT * FROM sponsor_tasks WHERE task_id=? AND status='active' AND (starts_at IS NULL OR starts_at<=unixepoch()) AND (ends_at IS NULL OR ends_at>unixepoch())").bind(taskId).first();
     if(!task)return json({error:"Задание недоступно или срок его действия закончился."},404);
+    const comment=String(body.comment||"").trim();
+    if(comment.length>1000)return json({error:"Комментарий не должен превышать 1 000 символов."},400);
+    if(Number(task.comment_required||0)===1&&!comment)return json({error:"Для этого задания необходимо заполнить комментарий."},400);
     if(Number(task.reward_coins)>50000||Number(task.reward_xp)>1000||task.max_claims===null||Number(task.max_claims)>1000||Number(task.reward_coins)*Number(task.max_claims)>1000000||Number(task.reward_xp)*Number(task.max_claims)>100000)return json({error:"Задание приостановлено: его награда или общий бюджет превышает безопасный лимит."},409);
     const existing=await env.DB.prepare("SELECT status FROM sponsor_task_claims WHERE task_id=? AND telegram_id=?").bind(taskId,id).first();
     if(existing)return json({error:existing.status==="approved"?"Награда уже получена.":existing.status==="pending"?"Заявка уже находится на проверке.":"Заявка по этому заданию уже была рассмотрена."},409);
@@ -997,11 +1012,11 @@ export default{async fetch(req,env){
     }
     const claimStatus=task.verification_type==="manual_review"?"pending":"approved";
     if(claimStatus==="pending"){
-     const inserted=await env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<t.max_claims)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp,taskId).run();
+     const inserted=await env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp,comment) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<t.max_claims)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp,comment,taskId).run();
      if(!inserted.meta?.changes)return json({error:"Заявка уже существует или лимит участников задания исчерпан."},409);
     }else{
      const eventKey="sponsor-task:"+taskId+":"+id,metric=Number(task.reward_xp||task.reward_coins||1),statements=[
-      env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<t.max_claims)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp,taskId),
+      env.DB.prepare("INSERT OR IGNORE INTO sponsor_task_claims(task_id,telegram_id,status,reward_coins,reward_xp,comment) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sponsor_tasks t WHERE t.task_id=? AND t.status='active' AND t.deleted_at IS NULL AND t.max_claims IS NOT NULL AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (SELECT COUNT(*) FROM sponsor_task_claims c WHERE c.task_id=t.task_id AND c.status IN ('pending','approved'))<t.max_claims)").bind(taskId,id,claimStatus,task.reward_coins,task.reward_xp,comment,taskId),
       env.DB.prepare("UPDATE players SET coins=coins+?,xp=xp+? WHERE telegram_id=? AND changes()>0").bind(task.reward_coins,task.reward_xp,id),
       env.DB.prepare("WITH guard AS (SELECT changes() AS applied) INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'sponsor_task_reward','coins',?,? FROM guard WHERE applied>0 AND ?>0 UNION ALL SELECT ?,'sponsor_task_reward','xp',?,? FROM guard WHERE applied>0 AND ?>0").bind(id,task.reward_coins,taskId,task.reward_coins,id,task.reward_xp,taskId,task.reward_xp)
      ];

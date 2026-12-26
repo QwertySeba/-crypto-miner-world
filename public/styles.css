@@ -639,3 +639,14 @@ main{display:block}
  .task-claim{margin-left:52px}
 }
 @media(prefers-reduced-motion:reduce){.view{animation:none}*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* Private direct-referral list */
+.referral-invitees-panel{margin:18px 0;padding:14px;border:1px solid rgba(75,218,220,.2);border-radius:16px;background:linear-gradient(145deg,rgba(17,44,55,.82),rgba(10,25,36,.9));}
+.referral-invitees-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#dffcff;font-size:10px;letter-spacing:1.2px;font-weight:900}
+.referral-invitees-head span{display:grid;place-items:center;min-width:27px;height:27px;padding:0 7px;border-radius:9px;background:rgba(70,220,210,.12);color:#72f0df;font-size:12px}
+.referral-invitee-list{display:grid;gap:7px}
+.referral-invitee-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 11px;border:1px solid rgba(125,190,205,.12);border-radius:10px;background:rgba(7,20,30,.62)}
+.referral-invitee-name{min-width:0;overflow-wrap:anywhere;color:#efffff;font-size:12px;font-weight:800}
+.referral-invitee-status{flex:0 0 auto;color:#91a9b5;font-size:8px;font-weight:900;letter-spacing:.7px}
+.referral-invitee-status.is-active{color:#69e8ad}
+.referral-invitees-empty{padding:12px;color:#91a9b5;font-size:11px;text-align:center}

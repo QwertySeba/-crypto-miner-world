@@ -1,6 +1,42 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#071018"><title>Crypto Miner World</title><link rel="stylesheet" href="/styles.css?v=20261224-2"><link rel="stylesheet" href="/neon-redesign.css?v=20261224-1"><script src="https://telegram.org/js/telegram-web-app.js"></script></head>
-<body><div class="app">
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#071018"><title>Crypto Miner World</title><link rel="stylesheet" href="/styles.css?v=20261224-2"><link rel="stylesheet" href="/neon-redesign.css?v=20261224-1"><script src="https://telegram.org/js/telegram-web-app.js"></script><style>
+#maintenanceScreen{display:none;min-height:100svh;width:100%;padding:32px 22px;align-items:center;justify-content:center;text-align:center;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#123b50 0%,#0b1c2b 38%,#050b14 78%);color:#effcff;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+html.maintenance-mode,html.maintenance-mode body{margin:0;min-height:100%;background:#050b14}
+html.maintenance-mode body>.app{display:none!important}
+html.maintenance-mode #maintenanceScreen{display:flex}
+.maintenance-inner{width:min(100%,440px);position:relative;z-index:1}
+.maintenance-orbit{width:176px;height:176px;margin:0 auto 30px;border-radius:50%;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#173d52 0%,#0c2032 55%,#07111f 72%);box-shadow:0 0 55px #20dfff25,inset 0 0 30px #1bc8e52b}
+.maintenance-orbit:before,.maintenance-orbit:after{content:"";position:absolute;inset:-9px;border:1px solid #45d9f766;border-radius:50%;animation:cmwOrbit 5s linear infinite}
+.maintenance-orbit:after{inset:8px;border-color:#45d9f733;animation-direction:reverse;animation-duration:8s}
+.maintenance-koala{font-size:76px;filter:drop-shadow(0 0 18px #42dfff66)}
+.maintenance-mark{font-size:12px;letter-spacing:5px;font-weight:900;color:#83eaff;margin-bottom:12px}
+.maintenance-title{font-size:clamp(29px,8vw,40px);line-height:1.08;letter-spacing:-1.3px;margin:0 0 14px;font-weight:900}
+.maintenance-title span{color:#65e8ef;text-shadow:0 0 22px #36dff755}
+.maintenance-copy{font-size:15px;line-height:1.65;color:#b8cddd;margin:0 auto;max-width:350px}
+.maintenance-copy strong{color:#f2fcff}
+.maintenance-divider{height:1px;width:74px;margin:26px auto;background:linear-gradient(90deg,transparent,#48dff4,transparent)}
+.maintenance-status{display:flex;align-items:center;justify-content:center;gap:10px;color:#75e8f5;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.maintenance-pulse{width:7px;height:7px;border-radius:50%;background:#55f2cb;box-shadow:0 0 13px #55f2cb;animation:cmwPulse 1.5s ease-in-out infinite}
+.maintenance-track{height:3px;max-width:190px;margin:17px auto 0;border-radius:9px;background:#1a3446;overflow:hidden}
+.maintenance-track i{display:block;width:38%;height:100%;border-radius:9px;background:linear-gradient(90deg,#35d9ed,#65f5d2);box-shadow:0 0 14px #39e5ed;animation:cmwLoad 1.8s ease-in-out infinite}
+.maintenance-foot{margin-top:30px;color:#7895a9;font-size:11px;letter-spacing:1.3px}
+@keyframes cmwOrbit{to{transform:rotate(360deg)}}@keyframes cmwPulse{50%{opacity:.35;transform:scale(.8)}}@keyframes cmwLoad{0%{transform:translateX(-110%)}100%{transform:translateX(370%)}}
+@media(prefers-reduced-motion:reduce){.maintenance-orbit:before,.maintenance-orbit:after,.maintenance-pulse,.maintenance-track i{animation:none}}
+</style>
+</head>
+<body>
+<div id="maintenanceScreen" role="status" aria-live="polite">
+ <div class="maintenance-inner">
+  <div class="maintenance-orbit"><div class="maintenance-koala" aria-hidden="true">🐨</div></div>
+  <div class="maintenance-mark">CRYPTO MINER WORLD</div>
+  <h1 class="maintenance-title">WE’RE UPGRADING<br><span>OUR WORLD</span></h1>
+  <p class="maintenance-copy">We’re improving platform stability and performance.<br><strong>Thanks for your patience!</strong><br><br>Мы улучшаем стабильность и производительность платформы. Спасибо за терпение!</p>
+  <div class="maintenance-divider"></div>
+  <div class="maintenance-status"><span class="maintenance-pulse"></span>TECHNICAL MAINTENANCE IN PROGRESS</div>
+  <div class="maintenance-track" aria-hidden="true"><i></i></div>
+  <div class="maintenance-foot">BUILD YOUR MINING WORLD · UPGRADE · COMPETE · GROW</div>
+ </div>
+</div><div class="app">
 <header class="topbar"><div class="brand"><div class="brand-icon">◆</div><div><b>CRYPTO MINER</b><small>WORLD <i id="seasonHeader">SEASON 01</i></small></div></div><div style="display:flex;align-items:center;gap:10px"><button id="languageToggle" type="button" aria-label="Switch language" class="language-toggle">EN</button><div class="level"><small>УРОВЕНЬ</small><b id="playerLevel">01</b></div></div></header>
 <section class="stats"><div class="stat"><span><span class="token-icon" aria-label="CMW token" title="CMW token">C</span> COINS</span><b id="coins">1 000</b></div><div class="stat"><span>💎 GEMS</span><b id="gems">0</b></div><div class="stat"><span>⚡ МОЩНОСТЬ</span><b id="power">0 TH/s</b></div></section>
 <main>
@@ -32,4 +68,6 @@
 <div class="notice" id="notice">Подключаем профиль майнера…</div>
 </main>
 <nav class="bottom-nav"><button data-tab="farm" class="active"><span>⌂</span><small>ФЕРМА</small></button><button data-tab="tasks"><span>☑</span><small>ЗАДАНИЯ</small></button><button data-tab="inventory"><span>▣</span><small>СКЛАД</small></button><button data-tab="rating"><span>♛</span><small>РЕЙТИНГ</small></button><button data-tab="profile"><span>◉</span><small>ПРОФИЛЬ</small></button><button data-tab="admin" id="adminNavButton" hidden><span>⚙</span><small>АДМИН</small></button></nav>
-</div><script src="/app.js"></script></body></html>
+</div><script>
+(()=>{const mode=true;if(mode){document.documentElement.classList.add("maintenance-mode");const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#050b14");tg.setBackgroundColor?.("#050b14")}}else{const s=document.createElement("script");s.src="/app.js";document.body.appendChild(s)}})();
+</script></body></html>

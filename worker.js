@@ -410,6 +410,7 @@ async function updateSnapshotScore(env,id){
  const best=await env.DB.prepare("SELECT MAX(score) best_score,MIN(snapshot_date) first_recorded,MAX(snapshot_date) last_recorded FROM snapshot_score_history WHERE telegram_id=?").bind(String(id)).first();
  return {currentScore:score,recordedBestScore:Number(best?.best_score||score),components,firstRecorded:best?.first_recorded||day,lastRecorded:best?.last_recorded||day,formulaStatus:'provisional_not_token_conversion'};
 }
+// Reuse the UTC-day score snapshot instead of rescanning progress on every profile refresh.
 async function getOrUpdateDailySnapshotScore(env,id){
  const day=new Date().toISOString().slice(0,10);
  const cached=await env.DB.prepare("SELECT score,components_json,(SELECT MAX(score) FROM snapshot_score_history WHERE telegram_id=?) best_score,(SELECT MIN(snapshot_date) FROM snapshot_score_history WHERE telegram_id=?) first_recorded,(SELECT MAX(snapshot_date) FROM snapshot_score_history WHERE telegram_id=?) last_recorded FROM snapshot_score_history WHERE telegram_id=? AND snapshot_date=?").bind(String(id),String(id),String(id),String(id),day).first();

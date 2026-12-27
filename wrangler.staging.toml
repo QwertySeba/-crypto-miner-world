@@ -1,0 +1,17 @@
+name = "crypto-miner-world-staging-v2"
+main = "worker.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "crypto-miner-world-staging-v2"
+database_id = "98d38017-d158-4efa-9c93-922aa77bcbdd"
+
+[vars]
+PROGRESS_OUTBOX_ENABLED = "1"

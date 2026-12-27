@@ -30,7 +30,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       - name: Configure separate staging Telegram bot (optional)
-        if: ${{ secrets.STAGING_BOT_TOKEN != '' }}
+        if: ${{ env.STAGING_BOT_TOKEN != '' }}
         run: printf '%s' "$STAGING_BOT_TOKEN" | npx wrangler secret put BOT_TOKEN --config wrangler.staging.toml
         env:
           STAGING_BOT_TOKEN: ${{ secrets.STAGING_BOT_TOKEN }}

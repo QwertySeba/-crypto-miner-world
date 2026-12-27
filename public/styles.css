@@ -650,3 +650,12 @@ main{display:block}
 .referral-invitee-status{flex:0 0 auto;color:#91a9b5;font-size:8px;font-weight:900;letter-spacing:.7px}
 .referral-invitee-status.is-active{color:#69e8ad}
 .referral-invitees-empty{padding:12px;color:#91a9b5;font-size:11px;text-align:center}
+
+
+/* Dedicated administrator workspace */
+.bottom-nav button[hidden]{display:none!important}
+.bottom-nav.has-admin button{min-width:0}
+.admin-view{padding-bottom:18px}
+.admin-panel-shell{margin:0 0 22px;padding:14px;border:1px solid rgba(83,211,225,.35);border-radius:18px;background:linear-gradient(145deg,rgba(17,34,55,.98),rgba(8,19,32,.98));box-shadow:0 12px 35px rgba(0,0,0,.2)}
+.admin-view .page-head h1{color:#eaffff}
+@media(max-width:380px){.bottom-nav.has-admin button small{font-size:6px;letter-spacing:.4px}}

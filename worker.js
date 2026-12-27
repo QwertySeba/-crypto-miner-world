@@ -410,6 +410,15 @@ async function updateSnapshotScore(env,id){
  const best=await env.DB.prepare("SELECT MAX(score) best_score,MIN(snapshot_date) first_recorded,MAX(snapshot_date) last_recorded FROM snapshot_score_history WHERE telegram_id=?").bind(String(id)).first();
  return {currentScore:score,recordedBestScore:Number(best?.best_score||score),components,firstRecorded:best?.first_recorded||day,lastRecorded:best?.last_recorded||day,formulaStatus:'provisional_not_token_conversion'};
 }
+async function getOrUpdateDailySnapshotScore(env,id){
+ const day=new Date().toISOString().slice(0,10);
+ const cached=await env.DB.prepare("SELECT score,components_json,(SELECT MAX(score) FROM snapshot_score_history WHERE telegram_id=?) best_score,(SELECT MIN(snapshot_date) FROM snapshot_score_history WHERE telegram_id=?) first_recorded,(SELECT MAX(snapshot_date) FROM snapshot_score_history WHERE telegram_id=?) last_recorded FROM snapshot_score_history WHERE telegram_id=? AND snapshot_date=?").bind(String(id),String(id),String(id),String(id),day).first();
+ if(cached){
+  let components={};try{components=JSON.parse(cached.components_json||"{}")}catch{}
+  return {currentScore:Number(cached.score||0),recordedBestScore:Number(cached.best_score||cached.score||0),components,firstRecorded:cached.first_recorded||day,lastRecorded:cached.last_recorded||day,formulaStatus:'provisional_not_token_conversion'};
+ }
+ return updateSnapshotScore(env,id);
+}
 async function ensureReferralProfile(env,telegramId,startParam){
  const id=String(telegramId);
  let profile=await env.DB.prepare("SELECT telegram_id,referral_code,referred_by,created_at,first_miner_at,first_valid_action_at FROM referral_profiles WHERE telegram_id=?").bind(id).first();
@@ -447,9 +456,9 @@ async function player(env,u){
  await env.DB.prepare("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<10) INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT i.telegram_id,i.miner_id,i.upgrade_level FROM inventory i JOIN seq ON seq.n>(SELECT COUNT(*) FROM miner_instances x WHERE x.telegram_id=i.telegram_id AND x.miner_id=i.miner_id) AND seq.n<=i.quantity WHERE i.telegram_id=?").bind(id).run();
  await env.DB.prepare("UPDATE players SET mining_updated_at=unixepoch(),mining_cycle_started_at=CASE WHEN mining_cycle_started_at=0 THEN unixepoch() ELSE mining_cycle_started_at END,mining_cycle_ends_at=CASE WHEN mining_cycle_ends_at=0 THEN unixepoch()+14400 ELSE mining_cycle_ends_at END WHERE telegram_id=?").bind(id).run();
  await processMiningCycle(env,id);
- await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=?").bind(u.username||null,(u.first_name||"Player").slice(0,80),id).run();
+ await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=? AND (username IS NOT ? OR display_name IS NOT ?)").bind(u.username||null,(u.first_name||"Player").slice(0,80),id).run();
  await awardDailyXp(env,id);const achievementDefs=await syncAchievements(env,id);
- let snapshotScore=null;try{snapshotScore=await updateSnapshotScore(env,id)}catch(error){console.error("snapshot_score_update_failed",String(error))}
+ let snapshotScore=null;try{snapshotScore=await getOrUpdateDailySnapshotScore(env,id)}catch(error){console.error("snapshot_score_update_failed",String(error))}
  const p=await env.DB.prepare("SELECT coins,gems,xp,mining_updated_at,mining_remainder,created_at,language,language_saved,auto_claim,mining_cycle_started_at,mining_cycle_ends_at,mining_claimable_coins,mining_claim_ready,base_level FROM players WHERE telegram_id=?").bind(id).first();
  const inv=await env.DB.prepare("SELECT COALESCE((SELECT SUM(quantity) FROM inventory WHERE telegram_id=?),0) quantity,COALESCE((SELECT SUM(m.power+mi.upgrade_level*5) FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id WHERE mi.telegram_id=?),0) power,COALESCE((SELECT SUM(COALESCE(m.income_per_hour,m.power*0.30)+mi.upgrade_level*3)*CASE p.base_level WHEN 2 THEN 1.10 WHEN 3 THEN 1.25 WHEN 4 THEN 1.45 WHEN 5 THEN 1.70 ELSE 1.0 END FROM miner_instances mi JOIN miners m ON m.id=mi.miner_id JOIN players p ON p.telegram_id=mi.telegram_id WHERE mi.telegram_id=?),0) rate,COALESCE((SELECT MAX(upgrade_level) FROM miner_instances WHERE telegram_id=?),0) upgrade_level").bind(id,id,id,id).first();
  const catalog=await env.DB.prepare("SELECT m.id,m.name,m.rarity,m.power,m.price,m.income_per_hour,m.max_per_player,COALESCE(i.quantity,0) quantity,COALESCE(i.upgrade_level,0) upgrade_level FROM miners m LEFT JOIN inventory i ON i.miner_id=m.id AND i.telegram_id=? ORDER BY CASE m.rarity WHEN 'common' THEN 1 WHEN 'rare' THEN 2 WHEN 'epic' THEN 3 WHEN 'legendary' THEN 4 WHEN 'mythic' THEN 5 ELSE 6 END").bind(id).all();

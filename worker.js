@@ -466,7 +466,7 @@ async function player(env,u){
  }
  await env.DB.prepare("INSERT OR IGNORE INTO inventory(telegram_id,miner_id,quantity) VALUES(?,'pixel-miner-1',0)").bind(id).run();
  await env.DB.prepare("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<10) INSERT INTO miner_instances(telegram_id,miner_id,upgrade_level) SELECT i.telegram_id,i.miner_id,i.upgrade_level FROM inventory i JOIN seq ON seq.n>(SELECT COUNT(*) FROM miner_instances x WHERE x.telegram_id=i.telegram_id AND x.miner_id=i.miner_id) AND seq.n<=i.quantity WHERE i.telegram_id=?").bind(id).run();
- await env.DB.prepare("UPDATE players SET mining_updated_at=unixepoch(),mining_cycle_started_at=CASE WHEN mining_cycle_started_at=0 THEN unixepoch() ELSE mining_cycle_started_at END,mining_cycle_ends_at=CASE WHEN mining_cycle_ends_at=0 THEN unixepoch()+14400 ELSE mining_cycle_ends_at END WHERE telegram_id=?").bind(id).run();
+ await env.DB.prepare("UPDATE players SET mining_updated_at=CASE WHEN mining_updated_at=0 THEN unixepoch() ELSE mining_updated_at END,mining_cycle_started_at=CASE WHEN mining_cycle_started_at=0 THEN unixepoch() ELSE mining_cycle_started_at END,mining_cycle_ends_at=CASE WHEN mining_cycle_ends_at=0 THEN unixepoch()+14400 ELSE mining_cycle_ends_at END WHERE telegram_id=? AND (mining_updated_at=0 OR mining_cycle_started_at=0 OR mining_cycle_ends_at=0)").bind(id).run();
  await processMiningCycle(env,id);
  await env.DB.prepare("UPDATE players SET username=?,display_name=? WHERE telegram_id=? AND (username IS NOT ? OR display_name IS NOT ?)").bind(u.username||null,(u.first_name||"Player").slice(0,80),id,u.username||null,(u.first_name||"Player").slice(0,80)).run();
  await awardDailyXp(env,id);const achievementDefs=await syncAchievements(env,id);
@@ -626,7 +626,7 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/me"&&req.method==="GET")return json(await player(env,u));
    if(url.pathname==="/api/settings/language"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
-    const language=body.language==="en"?"en":"ru";await player(env,u);
+    const language=body.language==="en"?"en":"ru";
     await env.DB.prepare("UPDATE players SET language=?,language_saved=1 WHERE telegram_id=?").bind(language,String(u.id)).run();
     return json({success:true,language});
    }

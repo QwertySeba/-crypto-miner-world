@@ -645,7 +645,9 @@ export default{async fetch(req,env){
     const id=String(u.id),season=await settleSeason(env);if(!season)return json({error:"Сезон пока не создан"},503);
     const sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,COALESCE(SUM(e.amount),0) score FROM players p LEFT JOIN season_xp_events e ON e.telegram_id=p.telegram_id AND e.season_id=? GROUP BY p.telegram_id), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";
     const rows=await env.DB.prepare(sql).bind(season.season_id,id).all(),mine=(rows.results||[]).find(x=>x.telegram_id===id)||null;
-    const rewards=await env.DB.prepare("SELECT rank,reward_code FROM season_rewards WHERE season_id=? AND telegram_id=?").bind(season.season_id,id).all();
+    let rows=await env.DB.prepare("SELECT telegram_id,display_name name,score,rank FROM leaderboard_cache WHERE board_type='season' AND period_key=? AND (rank<=100 OR telegram_id=?) ORDER BY rank LIMIT 101").bind(String(season.season_id),id).all();
+    if(!(rows.results||[]).length)rows=await env.DB.prepare(sql).bind(season.season_id,id).all();
+    const mine=(rows.results||[]).find(x=>x.telegram_id===id)||null;    const rewards=await env.DB.prepare("SELECT rank,reward_code FROM season_rewards WHERE season_id=? AND telegram_id=?").bind(season.season_id,id).all();
     return json({season:{id:season.season_id,title:season.title,startsAt:season.starts_at,endsAt:season.ends_at,status:season.status},players:(rows.results||[]).filter(x=>x.rank<=100).map(x=>({rank:x.rank,name:x.name,score:x.score})),myRank:mine?.rank||null,myScore:mine?.score||0,rewards:rewards.results||[]});
    }
    if(url.pathname==="/api/snapshot/dashboard"&&req.method==="GET")return json(await getSnapshotDashboard(env,String(u.id)));

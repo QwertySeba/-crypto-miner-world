@@ -37,6 +37,20 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn('if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env)', self.worker)
         self.assertIn("INSERT OR IGNORE INTO monthly_referral_rewards", self.worker)
 
+
+    def test_three_language_switcher_uses_local_storage_and_supports_arabic_rtl(self):
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        css = (ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn('data-lang="en"', html)
+        self.assertIn('data-lang="ru"', html)
+        self.assertIn('data-lang="ar"', html)
+        self.assertIn('localStorage.setItem("cmw_language",lang);location.reload()', app)
+        self.assertIn('document.documentElement.dir=currentLanguage==="ar"?"rtl":"ltr"', app)
+        self.assertIn('const AR_I18N=', app)
+        self.assertIn('html[dir="rtl"] body{direction:rtl}', css)
+        self.assertNotIn('api("/api/settings/language"', app)
+
     def test_weekly_and_monthly_prize_pools_match_server_payouts(self):
         for label in ("НЕДЕЛЬНЫЙ ПРИЗОВОЙ ФОНД", "ПРИЗОВОЙ ФОНД МЕСЯЦА"):
             self.assertRegex(self.html, re.escape(label) + r"[\s\S]{0,100}?5\s?000\s*<small>COINS</small>")

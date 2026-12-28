@@ -659,3 +659,18 @@ main{display:block}
 .admin-panel-shell{margin:0 0 22px;padding:14px;border:1px solid rgba(83,211,225,.35);border-radius:18px;background:linear-gradient(145deg,rgba(17,34,55,.98),rgba(8,19,32,.98));box-shadow:0 12px 35px rgba(0,0,0,.2)}
 .admin-view .page-head h1{color:#eaffff}
 @media(max-width:380px){.bottom-nav.has-admin button small{font-size:6px;letter-spacing:.4px}}
+
+/* Three-language segmented switcher and Arabic RTL layout */
+.language-switcher{display:flex;align-items:center;gap:3px;padding:3px;border:1px solid #3a3a3a;border-radius:17px;background:#111;direction:ltr;flex:0 0 auto}
+.language-option{min-width:48px;height:48px;padding:0 12px;border:0!important;border-radius:13px!important;background:transparent!important;color:#aaa!important;font-size:16px;font-weight:900;cursor:pointer}
+.language-option.active{background:#2689d5!important;color:#fff!important;box-shadow:0 3px 12px #2689d555}
+html[dir="rtl"] body{direction:rtl}
+html[dir="rtl"] .topbar{direction:rtl}
+html[dir="rtl"] .topbar>div:last-child{direction:ltr}
+html[dir="rtl"] main,html[dir="rtl"] .stats,html[dir="rtl"] .bottom-nav{direction:rtl}
+html[dir="rtl"] .page-head,html[dir="rtl"] .section-title,html[dir="rtl"] .stat,html[dir="rtl"] .profile-details,html[dir="rtl"] .referral-panel,html[dir="rtl"] .season-panel{text-align:right}
+html[dir="rtl"] .task-card,html[dir="rtl"] .miner-card,html[dir="rtl"] .inventory-item,html[dir="rtl"] .feature-card,html[dir="rtl"] .profile-hero,html[dir="rtl"] .leader-row{direction:rtl}
+html[dir="rtl"] .profile-status{margin-left:0;margin-right:auto}
+html[dir="rtl"] .referral-link-row,html[dir="rtl"] .auto-claim-row{direction:rtl}
+html[dir="rtl"] input,html[dir="rtl"] textarea{direction:rtl;text-align:right}
+@media(max-width:390px){.language-option{min-width:38px;height:42px;padding:0 8px;font-size:14px}}

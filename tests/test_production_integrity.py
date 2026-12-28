@@ -27,11 +27,15 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("mi.upgrade_level", sql)
         self.assertNotIn("inventory i", sql)
 
+    def test_leaderboard_cache_refreshes_hourly_to_reduce_d1_writes(self):
+        self.assertIn("if(new Date().getUTCMinutes()===0)await refreshLeaderboardCache(env)", self.worker)
+        self.assertNotIn("getUTCMinutes()%15", self.worker)
+
     def test_monthly_referral_settlement_reuses_daily_cron_on_utc_month_start(self):
         crons = self.wrangler.get("triggers", {}).get("crons", [])
         self.assertEqual(len(crons), 4)
         self.assertNotIn("*/15 * * * *", crons)
-        self.assertIn("if(new Date().getUTCMinutes()%15===0)await refreshLeaderboardCache(env)", self.worker)
+        self.assertIn("if(new Date().getUTCMinutes()===0)await refreshLeaderboardCache(env)", self.worker)
         self.assertIn("0 0 * * *", crons)
         self.assertNotIn("0 0 1 * *", crons)
         self.assertIn('if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env)', self.worker)

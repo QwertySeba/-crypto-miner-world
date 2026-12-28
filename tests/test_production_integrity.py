@@ -29,8 +29,9 @@ class ProductionIntegrityTests(unittest.TestCase):
 
     def test_monthly_referral_settlement_reuses_daily_cron_on_utc_month_start(self):
         crons = self.wrangler.get("triggers", {}).get("crons", [])
-        self.assertEqual(len(crons), 5)
-        self.assertIn("*/15 * * * *", crons)
+        self.assertEqual(len(crons), 4)
+        self.assertNotIn("*/15 * * * *", crons)
+        self.assertIn("if(new Date().getUTCMinutes()%15===0)await refreshLeaderboardCache(env)", self.worker)
         self.assertIn("0 0 * * *", crons)
         self.assertNotIn("0 0 1 * *", crons)
         self.assertIn('if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env)', self.worker)

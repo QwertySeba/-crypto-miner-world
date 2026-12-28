@@ -1045,7 +1045,7 @@ export default{async fetch(req,env){
     if(Number(task.comment_required||0)===1&&!comment)return json({error:"Для этого задания необходимо заполнить комментарий."},400);
     if(Number(task.reward_coins)>50000||Number(task.reward_xp)>1000||task.max_claims===null||Number(task.max_claims)>1000||Number(task.reward_coins)*Number(task.max_claims)>1000000||Number(task.reward_xp)*Number(task.max_claims)>100000)return json({error:"Задание приостановлено: его награда или общий бюджет превышает безопасный лимит."},409);
     const existing=await env.DB.prepare("SELECT status FROM sponsor_task_claims WHERE task_id=? AND telegram_id=?").bind(taskId,id).first();
-    if(existing&&existing.status!==\"rejected\")return json({error:existing.status===\"approved\"?\"Награда уже получена.\":\"Заявка уже находится на проверке.\"},409);
+    if(existing&&existing.status!=="rejected")return json({error:existing.status==="approved"?"Награда уже получена.":"Заявка уже находится на проверке."},409);
     if(task.max_claims!==null){const count=await env.DB.prepare("SELECT COUNT(*) count FROM sponsor_task_claims WHERE task_id=? AND status IN ('pending','approved')").bind(taskId).first();if((count.count||0)>=task.max_claims)return json({error:"Лимит выполнений этого задания исчерпан."},409)}
     if(task.verification_type==="telegram_member"){
      let membership;try{const check=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getChatMember?chat_id="+encodeURIComponent(task.verification_target)+"&user_id="+encodeURIComponent(id));membership=await check.json()}catch{return json({error:"Не удалось связаться с Telegram. Попробуйте ещё раз."},502)}

@@ -591,7 +591,6 @@ export default{async fetch(req,env){
   try{
    if(url.pathname==="/api/leaderboard"&&req.method==="GET"){
     const id=String(u.id),type=["weekly","xp","power"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"weekly";
-    await settleWeeklyRewards(env);
     const current=await env.DB.prepare("SELECT strftime('%Y-W%W','now') week_key").first();
     let sql="";
     if(type==="power")sql="WITH scores AS (SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,COALESCE(SUM(m.power+mi.upgrade_level*5),0) score FROM players p LEFT JOIN miner_instances mi ON mi.telegram_id=p.telegram_id LEFT JOIN miners m ON m.id=mi.miner_id GROUP BY p.telegram_id), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) SELECT telegram_id,name,score,rank FROM ranked WHERE rank<=100 OR telegram_id=? ORDER BY rank LIMIT 101";

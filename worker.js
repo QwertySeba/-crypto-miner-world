@@ -493,6 +493,26 @@ async function player(env,u){
  const achievements=achievementDefs.map(a=>({id:a.id,title:a.title,description:a.description,rewardXp:a.xp,rewardCoins:a.coins,legacy:a.legacy===true,unlocked:unlocked.has(a.id),unlockedAt:unlocked.get(a.id)||null}));
  return{snapshotScore,base:{level:baseLevel,name:["Basic","Neon Lab","Quantum Base","Titan Core","Galactic Empire"][baseLevel-1],incomeMultiplier:baseMultiplier,nextCost:nextBaseCost,upgradePaybackHours:baseUpgradePaybackHours},progression:progression(p.xp||0),achievements,profile:{telegramId:id,username:u.username||null,displayName:[u.first_name,u.last_name].filter(Boolean).join(" ")||"Игрок",photoUrl:u.photo_url||null,createdAt:p.created_at||null},coins:p.coins,gems:p.gems,owned:inv.quantity||0,power:inv.power||0,ratePerHour:Number(inv.rate||0)*technologyMultiplier,technologies,technologyBonusPercent,fractionalCoins:p.mining_remainder||0,miningUpdatedAt:p.mining_updated_at||Math.floor(Date.now()/1000),language:p.language||"ru",languageSaved:!!p.language_saved,autoClaim:!!p.auto_claim,autoClaimPrice:250,miningCycleStartedAt:p.mining_cycle_started_at||0,miningCycleEndsAt:p.mining_cycle_ends_at||0,miningClaimableCoins:p.mining_claimable_coins||0,miningClaimReady:!!p.mining_claim_ready,upgradeLevel:level,nextUpgradeCost:level>=5?0:1000*(level+1),miners};
 }
+async function refreshLeaderboardCache(env){
+ const now=Math.floor(Date.now()/1000);
+ const week=await env.DB.prepare("SELECT strftime('%Y-W%W','now') week_key").first();
+ const activeSeason=await env.DB.prepare("SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1").first();
+ const month=await env.DB.prepare("SELECT strftime('%Y-%m','now') month_key,unixepoch(date('now','start of month')) start_ts,unixepoch(date('now','start of month','+1 month')) end_ts").first();
+ const boards=[
+  {type:"xp",period:"all",sql:"SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) display_name,p.xp score,0 secondary_count FROM players p"},
+  {type:"power",period:"all",sql:"SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) display_name,COALESCE(SUM(m.power+mi.upgrade_level*5),0) score,0 secondary_count FROM players p LEFT JOIN miner_instances mi ON mi.telegram_id=p.telegram_id LEFT JOIN miners m ON m.id=mi.miner_id GROUP BY p.telegram_id"},
+  {type:"weekly",period:week?.week_key||"none",sql:"SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) display_name,COALESCE(SUM(e.amount),0) score,0 secondary_count FROM players p LEFT JOIN xp_events e ON e.telegram_id=p.telegram_id AND e.week_key=? GROUP BY p.telegram_id",bind:[week?.week_key||""]},
+  ...(activeSeason?.season_id?[{type:"season",period:String(activeSeason.season_id),sql:"SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) display_name,COALESCE(SUM(e.amount),0) score,0 secondary_count FROM players p LEFT JOIN season_xp_events e ON e.telegram_id=p.telegram_id AND e.season_id=? GROUP BY p.telegram_id",bind:[String(activeSeason.season_id)]}]:[]),
+  {type:"referrals",period:month?.month_key||"none",sql:"WITH totals AS (SELECT referred_by owner,COUNT(*) total FROM referral_profiles WHERE referred_by IS NOT NULL GROUP BY referred_by), active AS (SELECT rp.referred_by owner,COUNT(DISTINCT rp.telegram_id) active FROM referral_profiles rp WHERE rp.referred_by IS NOT NULL AND EXISTS(SELECT 1 FROM referral_contribution_events re WHERE re.contributor_id=rp.telegram_id AND re.status='confirmed' AND re.occurred_at>=? AND re.occurred_at<? AND re.event_type IN ('miner_upgrade','base_upgrade','mining_claim')) GROUP BY rp.referred_by) SELECT p.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) display_name,COALESCE(a.active,0) score,COALESCE(t.total,0) secondary_count FROM players p LEFT JOIN active a ON a.owner=p.telegram_id LEFT JOIN totals t ON t.owner=p.telegram_id WHERE COALESCE(a.active,0)>0",bind:[month?.start_ts||0,month?.end_ts||0]}
+ ];
+ for(const board of boards){
+  const ranked="WITH scores AS ("+board.sql+"), ranked AS (SELECT telegram_id,display_name,score,secondary_count,ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores) INSERT INTO leaderboard_cache(board_type,period_key,telegram_id,display_name,score,rank,secondary_count,updated_at) SELECT ?,?,?,display_name,score,rank,secondary_count,? FROM ranked";
+  const del=env.DB.prepare("DELETE FROM leaderboard_cache WHERE board_type=?").bind(board.type);
+  const ins=env.DB.prepare(ranked).bind(...(board.bind||[]),board.type,board.period,now);
+  await env.DB.batch([del,ins]);
+ }
+ return {boards:boards.map(x=>x.type),updatedAt:now};
+}
 async function settleWeeklyRewards(env){
  const previous=await env.DB.prepare("SELECT strftime('%Y-W%W','now','-7 days') week_key").first();
  const winners=await env.DB.prepare("SELECT e.telegram_id,COALESCE(NULLIF(p.display_name,''),CASE WHEN p.username IS NOT NULL THEN '@'||p.username ELSE 'Игрок' END) name,SUM(e.amount) score FROM xp_events e JOIN players p ON p.telegram_id=e.telegram_id WHERE e.week_key=? GROUP BY e.telegram_id ORDER BY score DESC,e.telegram_id ASC LIMIT 3").bind(previous.week_key).all();
@@ -1086,7 +1106,7 @@ export default{async fetch(req,env){
   return new Response(APP,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
  }
  return new Response("Not found",{status:404});
-},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainStarPaymentRefunds(env,10);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="0 21 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env);await settleSeason(env)}};
+},async scheduled(event,env,ctx){if(event.cron==="* * * * *"){await processAllMiningCycles(env);await drainStarPaymentRefunds(env,10);await drainBotNotificationOutbox(env);await drainProgressEventOutbox(env,25)}if(event.cron==="*/15 * * * *")await refreshLeaderboardCache(env);if(event.cron==="0 21 * * *"){await queueDailyCoinStats(env);await drainBotNotificationOutbox(env)}if(event.cron==="5 0 * * 1")await settleWeeklyRewards(env);if(event.cron==="0 0 * * *"&&new Date().getUTCDate()===1)await settleMonthlyReferralRewards(env);await settleSeason(env)}};
 
 // Named exports are used by the isolated Node.js refund simulation; the Worker default export is unchanged.
 export { refundStarPaymentOnce, handleTelegramUpdate };

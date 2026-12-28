@@ -37,6 +37,50 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("if(new Date().getUTCMinutes()===0)await refreshLeaderboardCache(env)", self.worker)
         self.assertNotIn("getUTCMinutes()%15", self.worker)
 
+    def test_leaderboard_cache_refresh_updates_only_changed_rows_and_removes_stale_rows(self):
+        self.assertIn("ON CONFLICT(board_type,period_key,telegram_id) DO UPDATE", self.worker)
+        self.assertIn("WHERE leaderboard_cache.display_name IS NOT excluded.display_name OR leaderboard_cache.score IS NOT excluded.score", self.worker)
+        self.assertIn("DELETE FROM leaderboard_cache WHERE board_type=? AND (period_key<>? OR telegram_id NOT IN", self.worker)
+        self.assertNotIn('DELETE FROM leaderboard_cache WHERE board_type=?")', self.worker)
+
+        db = sqlite3.connect(":memory:")
+        db.execute("""CREATE TABLE leaderboard_cache(
+            board_type TEXT NOT NULL, period_key TEXT NOT NULL, telegram_id TEXT NOT NULL,
+            display_name TEXT NOT NULL, score REAL NOT NULL, rank INTEGER NOT NULL,
+            secondary_count INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+            PRIMARY KEY(board_type,period_key,telegram_id))""")
+        source = "SELECT telegram_id,display_name,score,secondary_count FROM source_scores"
+        db.execute("CREATE TABLE source_scores(telegram_id TEXT,display_name TEXT,score REAL,secondary_count INTEGER)")
+        db.executemany("INSERT INTO source_scores VALUES(?,?,?,?)", [
+            ("p1","Player 1",100,0), ("p2","Player 2",50,0)])
+        insert = """WITH scores AS (""" + source + """), ranked AS (
+            SELECT telegram_id,display_name,score,secondary_count,
+            ROW_NUMBER() OVER(ORDER BY score DESC,telegram_id ASC) rank FROM scores)
+            INSERT INTO leaderboard_cache(board_type,period_key,telegram_id,display_name,score,rank,secondary_count,updated_at)
+            SELECT ?,?,telegram_id,display_name,score,rank,secondary_count,? FROM ranked WHERE 1
+            ON CONFLICT(board_type,period_key,telegram_id) DO UPDATE SET
+            display_name=excluded.display_name,score=excluded.score,rank=excluded.rank,
+            secondary_count=excluded.secondary_count,updated_at=excluded.updated_at
+            WHERE leaderboard_cache.display_name IS NOT excluded.display_name
+            OR leaderboard_cache.score IS NOT excluded.score
+            OR leaderboard_cache.rank IS NOT excluded.rank
+            OR leaderboard_cache.secondary_count IS NOT excluded.secondary_count"""
+        delete = "DELETE FROM leaderboard_cache WHERE board_type=? AND (period_key<>? OR telegram_id NOT IN (SELECT telegram_id FROM (" + source + ")))"
+        db.execute(delete, ("xp","all"))
+        db.execute(insert, ("xp","all",100))
+        first_total = db.total_changes
+        db.execute(delete, ("xp","all"))
+        db.execute(insert, ("xp","all",200))
+        self.assertEqual(db.total_changes, first_total)
+        db.execute("UPDATE source_scores SET score=120 WHERE telegram_id='p1'")
+        db.execute(delete, ("xp","all"))
+        db.execute(insert, ("xp","all",300))
+        self.assertEqual(db.execute("SELECT score,rank,updated_at FROM leaderboard_cache WHERE telegram_id='p1'").fetchone(), (120.0,1,300))
+        db.execute("DELETE FROM source_scores WHERE telegram_id='p2'")
+        db.execute(delete, ("xp","all"))
+        db.execute(insert, ("xp","all",400))
+        self.assertEqual(db.execute("SELECT telegram_id FROM leaderboard_cache").fetchall(), [("p1",)])
+
     def test_monthly_referral_settlement_reuses_daily_cron_on_utc_month_start(self):
         crons = self.wrangler.get("triggers", {}).get("crons", [])
         self.assertEqual(len(crons), 4)

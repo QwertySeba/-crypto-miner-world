@@ -230,6 +230,14 @@ async function refreshProfile(showNotice=false,loadExtras=true){
   if(loadExtras){await refreshTasks();await refreshSocialTasks();await refreshSponsorTasks();}
  }finally{profileRefreshBusy=false}
 }
+let snapshotDashboardLoadedAt=0,snapshotDashboardBusy=false;
+async function refreshSnapshotDashboard(){
+ if(!state.authenticated||snapshotDashboardBusy||Date.now()-snapshotDashboardLoadedAt<300000)return;
+ snapshotDashboardBusy=true;
+ try{state.snapshotDashboard=await api("/api/snapshot/dashboard");snapshotDashboardLoadedAt=Date.now();render()}
+ catch(e){notice("Не удалось загрузить аналитику Snapshot: "+e.message)}
+ finally{snapshotDashboardBusy=false}
+}
 async function load(){
  if(!tg?.initData){notice("ДЕМО-РЕЖИМ: откройте Mini App через Telegram. Прогресс майнинг-фермы доступен после авторизации.");render();return}
  try{await refreshProfile(true)}catch(e){state.authenticated=false;notice("Ошибка загрузки профиля: "+e.message);render()}
@@ -255,7 +263,7 @@ document.addEventListener("click",async ev=>{if(ev.target.id==="sponsorAdminRefr
 $("sponsorTaskList").addEventListener("click",async ev=>{const btn=ev.target.closest("[data-sponsor-claim]");if(!btn||btn.disabled)return;const card=btn.closest(".task-card"),field=card?.querySelector("[data-sponsor-comment]"),comment=field?field.value.trim():"";if(field&&!comment){notice("Заполни обязательный комментарий перед отправкой.");field.focus();return}btn.disabled=true;btn.textContent="ОТПРАВЛЯЕМ…";try{const d=await api("/api/sponsor-tasks",{task_id:btn.dataset.sponsorClaim,comment});notice(d.status==="pending"?"Задание отправлено на проверку.":"Задание подтверждено: награда начислена!");await refreshProfile()}catch(e){notice("Не удалось выполнить задание: "+e.message)}finally{await refreshSponsorTasks()}});
 for(let i=0;i<10;i++)$("slot"+i)?.addEventListener("click",()=>{const all=(state.miners||[]).flatMap(m=>(m.instances||[]).map(x=>({m,x})));const found=all[i];notice(found?found.m.name+" · "+(Number(found.m.power)+Number(found.x.upgrade_level||0)*5)+" TH/s · уровень "+found.x.upgrade_level+"/5":"Пустой слот. Приобретите майнер в магазине.")});
 document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{
- const tab=btn.dataset.tab;if(tab==="admin"&&!state.isSponsorAdmin){notice("Доступ закрыт.");return}if(tab==="rating"&&state.authenticated){refreshLeaderboard(state.leaderboardType||"weekly");refreshSeason();refreshReferrals()}if(tab==="admin")loadSponsorAdminData();document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
+ const tab=btn.dataset.tab;if(tab==="admin"&&!state.isSponsorAdmin){notice("Доступ закрыт.");return}if(tab==="profile"&&state.authenticated)refreshSnapshotDashboard();if(tab==="rating"&&state.authenticated){refreshLeaderboard(state.leaderboardType||"weekly");refreshSeason();refreshReferrals()}if(tab==="admin")loadSponsorAdminData();document.querySelectorAll(".bottom-nav button").forEach(x=>x.classList.toggle("active",x===btn));document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));$(tab+"View").classList.add("active");window.scrollTo({top:0,behavior:"smooth"})
 }));
 $("referralShare").addEventListener("click",()=>{const link=state.referrals?.inviteLink;if(!link)return notice("Ссылка ещё загружается.");const share="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent("Присоединяйся к Crypto Miner World! Развивай ферму и соревнуйся со мной.");if(tg?.openTelegramLink)tg.openTelegramLink(share);else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(link).then(()=>notice("Реферальная ссылка скопирована!")).catch(()=>notice(link));else notice(link)});
 document.querySelectorAll("[data-leaderboard-type]").forEach(btn=>btn.addEventListener("click",()=>refreshLeaderboard(btn.dataset.leaderboardType)));

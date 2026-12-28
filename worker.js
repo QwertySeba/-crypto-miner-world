@@ -927,7 +927,7 @@ export default{async fetch(req,env){
     return json({totalUsers,newToday:Number(newToday?.total||0),new7d:Number(new7d?.total||0),new30d:Number(new30d?.total||0),sources,daily:(dailyRows.results||[]).map(x=>({day:x.day,registrations:Number(x.registrations||0)}))});
    }
    if(url.pathname==="/api/admin/broadcast"&&(req.method==="GET"||req.method==="POST")){
-    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\\d+$/.test(x));
+    const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\d+$/.test(x));
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
     if(req.method==="GET"){
      const rows=await env.DB.prepare("SELECT notification_key,MAX(message_text) message_text,MIN(created_at) created_at,COUNT(*) total,SUM(CASE WHEN status='sent' THEN 1 ELSE 0 END) sent,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) pending,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) failed FROM bot_notification_outbox WHERE notification_key LIKE 'broadcast:%' GROUP BY notification_key ORDER BY MIN(id) DESC LIMIT 10").all();

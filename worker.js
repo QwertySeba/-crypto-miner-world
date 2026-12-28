@@ -68,7 +68,14 @@ async function processMiningCycle(env,id){
   const ready=await env.DB.prepare("UPDATE players SET mining_claimable_coins=?,mining_remainder=?,mining_claim_ready=1 WHERE telegram_id=? AND mining_cycle_ends_at<=? AND mining_claim_ready=0").bind(reward,remainder,id,now).run();
   if(ready.meta?.changes&&reward>0){
    const lang=await env.DB.prepare("SELECT language FROM players WHERE telegram_id=?").bind(id).first();
-   const message=lang?.language==="en"?"⛏️ Your mining cycle is complete!\\n\\nYour reward is ready to claim: "+reward+" Coins.\\nOpen Crypto Miner World and tap CLAIM REWARD.":"⛏️ Майнинг-цикл завершён!\\n\\nТвоя награда готова: "+reward+" Coins.\\nОткрой Crypto Miner World и нажми «ЗАБРАТЬ НАГРАДУ».";
+   const locale=["ru","en","ar"].includes(lang?.language)?lang.language:"ru";
+   const amount=new Intl.NumberFormat(locale==="ar"?"ar":locale==="en"?"en-US":"ru-RU").format(reward);
+   const messages={
+    ru:"⛏️ CRYPTO MINER WORLD\n\n🎉 Майнинг завершён!\n\nТвоя награда готова:\n💰 "+amount+" Coins\n\nОткрой игру и нажми кнопку ниже, чтобы забрать награду.",
+    en:"⛏️ CRYPTO MINER WORLD\n\n🎉 Mining completed!\n\nYour reward is ready:\n💰 "+amount+" Coins\n\nOpen the game and tap the button below to claim your reward.",
+    ar:"⛏️ CRYPTO MINER WORLD\n\n🎉 اكتملت دورة التعدين!\n\nمكافأتك جاهزة:\n💰 "+amount+" عملة\n\nافتح اللعبة واضغط على الزر أدناه لاستلام مكافأتك."
+   };
+   const message=messages[locale];
    await env.DB.prepare("INSERT OR IGNORE INTO bot_notification_outbox(telegram_id,notification_key,message_text) VALUES(?,?,?)").bind(id,"claim-ready:"+String(p.mining_cycle_ends_at),message).run();
   }
  }
@@ -93,10 +100,12 @@ async function queueDailyCoinStats(env){
  }
 }
 async function drainBotNotificationOutbox(env){
- const rows=await env.DB.prepare("SELECT id,telegram_id,message_text,attempts FROM bot_notification_outbox WHERE status='pending' ORDER BY id LIMIT 50").all();
+ const rows=await env.DB.prepare("SELECT n.id,n.telegram_id,n.message_text,n.attempts,p.language FROM bot_notification_outbox n LEFT JOIN players p ON p.telegram_id=n.telegram_id WHERE n.status='pending' ORDER BY n.id LIMIT 50").all();
  for(const row of rows.results||[]){
   try{
-   await telegramApi(env,"sendMessage",{chat_id:row.telegram_id,text:row.message_text,reply_markup:{inline_keyboard:[[{text:"Открыть Crypto Miner World",web_app:{url:"https://crypto-miner-world.muradguseinov500.workers.dev/"}}]]}});
+   const locale=["ru","en","ar"].includes(row.language)?row.language:"ru";
+   const buttonText={ru:"⛏️ Открыть Crypto Miner World",en:"⛏️ Open Crypto Miner World",ar:"⛏️ افتح عالم تعدين العملات"}[locale];
+   await telegramApi(env,"sendMessage",{chat_id:row.telegram_id,text:row.message_text,reply_markup:{inline_keyboard:[[{text:buttonText,web_app:{url:"https://crypto-miner-world.muradguseinov500.workers.dev/"}}]]}});
    await env.DB.prepare("UPDATE bot_notification_outbox SET status='sent',sent_at=unixepoch(),attempts=attempts+1,last_error=NULL WHERE id=? AND status='pending'").bind(row.id).run();
   }catch(e){
    const attempts=Number(row.attempts||0)+1;
@@ -655,7 +664,7 @@ export default{async fetch(req,env){
    if(url.pathname==="/api/me"&&req.method==="GET")return json(await player(env,u));
    if(url.pathname==="/api/settings/language"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
-    const language=body.language==="en"?"en":"ru";
+    const language=["ru","en","ar"].includes(body.language)?body.language:"ru";
     await env.DB.prepare("UPDATE players SET language=?,language_saved=1 WHERE telegram_id=?").bind(language,String(u.id)).run();
     return json({success:true,language});
    }

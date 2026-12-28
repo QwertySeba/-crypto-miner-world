@@ -1031,7 +1031,7 @@ export default{async fetch(req,env){
 
    if(url.pathname==="/api/sponsor-tasks"&&req.method==="GET"){
     const id=String(u.id);
-    const rows=await env.DB.prepare("SELECT t.task_id,t.sponsor_name,t.title,t.description,t.task_type,t.verification_type,t.link_url,t.reward_coins,t.reward_xp,t.max_claims,t.comment_required,c.status claim_status,(SELECT COUNT(*) FROM sponsor_task_claims x WHERE x.task_id=t.task_id AND x.status IN ('pending','approved')) claim_count FROM sponsor_tasks t LEFT JOIN sponsor_task_claims c ON c.task_id=t.task_id AND c.telegram_id=? WHERE t.deleted_at IS NULL AND t.status='active' AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) ORDER BY t.created_at DESC LIMIT 100").bind(id).all();
+    const rows=await env.DB.prepare("SELECT t.task_id,t.sponsor_name,t.title,t.description,t.task_type,t.verification_type,t.link_url,t.reward_coins,t.reward_xp,t.max_claims,t.comment_required,c.status claim_status,(SELECT COUNT(*) FROM sponsor_task_claims x WHERE x.task_id=t.task_id AND x.status IN ('pending','approved')) claim_count FROM sponsor_tasks t LEFT JOIN sponsor_task_claims c ON c.task_id=t.task_id AND c.telegram_id=? WHERE t.deleted_at IS NULL AND t.status='active' AND (t.starts_at IS NULL OR t.starts_at<=unixepoch()) AND (t.ends_at IS NULL OR t.ends_at>unixepoch()) AND (c.status IS NULL OR c.status!='approved') ORDER BY t.created_at DESC LIMIT 100").bind(id).all();
     const tasks=(rows.results||[]).map(t=>({...t,available:!t.claim_status&&(t.max_claims===null||t.claim_count<t.max_claims)}));
     return json({tasks});
    }

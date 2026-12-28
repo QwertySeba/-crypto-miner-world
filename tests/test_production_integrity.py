@@ -27,6 +27,12 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("mi.upgrade_level", sql)
         self.assertNotIn("inventory i", sql)
 
+    def test_daily_coin_reports_skip_players_with_no_positive_earnings(self):
+        start = self.worker.index("async function queueDailyCoinStats")
+        end = self.worker.index("async function drainBotNotificationOutbox", start)
+        query = self.worker[start:end]
+        self.assertIn("HAVING COALESCE(SUM(t.amount),0)>0", query)
+
     def test_leaderboard_cache_refreshes_hourly_to_reduce_d1_writes(self):
         self.assertIn("if(new Date().getUTCMinutes()===0)await refreshLeaderboardCache(env)", self.worker)
         self.assertNotIn("getUTCMinutes()%15", self.worker)

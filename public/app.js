@@ -227,7 +227,6 @@ async function refreshProfile(showNotice=false,loadExtras=true){
  profileRefreshBusy=true;
  try{
   const d=await api("/api/me");lastProfileRefreshAt=Date.now();const preferred=localStorage.getItem("cmw_language");if(["ru","en","ar"].includes(preferred))currentLanguage=preferred;else if(["ru","en","ar"].includes(d.language))currentLanguage=d.language;
-  if(d.language!==currentLanguage||!d.languageSaved){const saved=await api("/api/settings/language",{language:currentLanguage});d.language=saved.language;d.languageSaved=true;}
   state={...state,...d,authenticated:true};
   if(showNotice)notice("Telegram подключён · пассивный майнинг работает · прогресс сохраняется.");
   render();

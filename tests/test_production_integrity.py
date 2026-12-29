@@ -215,3 +215,15 @@ class ProductionIntegrityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_telegram_community_social_task_uses_membership_verification_and_one_time_reward(self):
+        worker = self.worker
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('telegram_community:{chat:"@CryptoMinerWorldCommunity"', worker)
+        self.assertIn('getChatMember?chat_id=', worker)
+        self.assertIn("task_id IN ('telegram_channel','telegram_community')", worker)
+        self.assertIn('data-social-claim="'+ '" + task.id + "' + '"', app)
+        self.assertIn("Join the Community", app)
+        self.assertIn("+1000 ◈ · +25 XP", app)
+        self.assertIn("INSERT OR IGNORE INTO social_task_claims", worker)
+        self.assertIn("WHERE changes()>0", worker)

@@ -13,6 +13,7 @@ document.getElementById("languageSwitcher")?.addEventListener("click",ev=>{const
 
 const tg=window.Telegram?.WebApp;
 if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#090e1b");tg.setBackgroundColor?.("#090e1b")}
+document.getElementById("communityButton")?.addEventListener("click",()=>{const url="https://t.me/CryptoMinerWorldCommunity";if(tg?.openTelegramLink)tg.openTelegramLink(url);else window.open(url,"_blank","noopener,noreferrer")});
 const $=id=>document.getElementById(id);
 const TERMS_VERSION="2026-12-24-v1";
 function openTermsConsent(){

@@ -867,30 +867,40 @@ export default{async fetch(req,env){
    }
    if(url.pathname==="/api/social-tasks"&&req.method==="GET"){
     const id=String(u.id);
-    const claim=await env.DB.prepare("SELECT claimed_at FROM social_task_claims WHERE telegram_id=? AND task_id='telegram_channel'").bind(id).first();
-    return json({tasks:[{id:"telegram_channel",done:!!claim,reward:1000,xp:25},{id:"x_follow",done:false,available:false}]});
+    const claims=await env.DB.prepare("SELECT task_id FROM social_task_claims WHERE telegram_id=? AND task_id IN ('telegram_channel','telegram_community')").bind(id).all();
+    const claimed=new Set((claims.results||[]).map(row=>row.task_id));
+    return json({tasks:[
+     {id:"telegram_channel",done:claimed.has("telegram_channel"),reward:1000,xp:25},
+     {id:"telegram_community",done:claimed.has("telegram_community"),reward:1000,xp:25},
+     {id:"x_follow",done:false,available:false}
+    ]});
    }
    if(url.pathname==="/api/social-tasks"&&req.method==="POST"){
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос"},400)}
     const id=String(u.id),task=String(body.task_id||"");
-    if(task!=="telegram_channel")return json({error:"Это задание пока недоступно"},400);
+    const socialTargets={
+     telegram_channel:{chat:"@crypto_miner_world",label:"канал @crypto_miner_world"},
+     telegram_community:{chat:"@CryptoMinerWorldCommunity",label:"сообщество @CryptoMinerWorldCommunity"}
+    };
+    const target=socialTargets[task];
+    if(!target)return json({error:"Это задание пока недоступно"},400);
     await player(env,u);
     const existing=await env.DB.prepare("SELECT 1 FROM social_task_claims WHERE telegram_id=? AND task_id=?").bind(id,task).first();
     if(existing)return json({error:"Награда за подписку уже получена"},409);
     let membership;
     try{
-     const check=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getChatMember?chat_id="+encodeURIComponent("@crypto_miner_world")+"&user_id="+encodeURIComponent(id));
+     const check=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getChatMember?chat_id="+encodeURIComponent(target.chat)+"&user_id="+encodeURIComponent(id));
      membership=await check.json();
     }catch{return json({error:"Не удалось связаться с Telegram. Попробуй ещё раз."},502)}
-    if(!membership?.ok)return json({error:"Telegram не разрешил проверить канал. Проверь, что бот @CryptoMinerWorld_bot добавлен администратором канала."},502);
+    if(!membership?.ok)return json({error:"Telegram не разрешил проверить членство. Убедись, что бот @CryptoMinerWorld_bot является администратором "+target.label+"."},502);
     const member=membership.result||{},isMember=["member","administrator","creator"].includes(member.status)||(member.status==="restricted"&&member.is_member===true);
-    if(!isMember)return json({error:"Подписка не найдена. Подпишись на @crypto_miner_world и нажми «Проверить» ещё раз."},403);
+    if(!isMember)return json({error:"Участие не найдено. Вступи в "+target.label+" и нажми «Проверить» ещё раз."},403);
     const eventKey="social-task:"+task,statements=[
      env.DB.prepare("INSERT OR IGNORE INTO social_task_claims(telegram_id,task_id,reward_coins,reward_xp) VALUES(?,?,1000,25)").bind(id,task),
      env.DB.prepare("UPDATE players SET coins=coins+1000 WHERE telegram_id=? AND changes()>0").bind(id),
-     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'social_task_reward','coins',1000,'telegram_channel' WHERE changes()>0").bind(id),
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'social_task_reward','coins',1000,? WHERE changes()>0").bind(id,task),
      env.DB.prepare("UPDATE players SET xp=xp+25 WHERE telegram_id=? AND changes()>0").bind(id),
-     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'social_task_reward','xp',25,'telegram_channel' WHERE changes()>0").bind(id)
+     env.DB.prepare("INSERT INTO transactions(telegram_id,type,asset,amount,reference) SELECT ?,'social_task_reward','xp',25,? WHERE changes()>0").bind(id,task)
     ];
     if(String(env.PROGRESS_OUTBOX_ENABLED||"")==="1")statements.push(env.DB.prepare("INSERT OR IGNORE INTO progress_event_outbox(telegram_id,event_key,event_type,occurred_at,week_key,season_id,xp_amount,snapshot_event_type,snapshot_metric_value,snapshot_metadata_json,referral_event_type,referral_metric_value) SELECT ?,?,'social_task',unixepoch(),strftime('%Y-W%W','now'),(SELECT season_id FROM seasons WHERE status='active' AND starts_at<=unixepoch() AND ends_at>unixepoch() ORDER BY starts_at DESC LIMIT 1),25,'social_task_completed',25,json_object('task_id',?,'reward_coins',1000),'social_task:'||?,25 WHERE changes()>0").bind(id,eventKey,task,task));
     const granted=await env.DB.batch(statements);
@@ -898,7 +908,7 @@ export default{async fetch(req,env){
     if(!granted[1]?.meta?.changes||!granted[2]?.meta?.changes||!granted[3]?.meta?.changes||!granted[4]?.meta?.changes)return json({error:"Не удалось атомарно начислить награду. Обратитесь в поддержку."},500);
     if(String(env.PROGRESS_OUTBOX_ENABLED||"")!=="1"){
      await recordXpEvents(env,id,25);
-     await recordReferralContribution(env,id,eventKey,"social_task:"+task,25);
+     await recordReferralContribution(env,id,eventKey,"social-task:"+task,25);
      await recordSnapshotProgress(env,id,eventKey,"social_task_completed",25,{task_id:task,reward_coins:1000});
     }
     return json({success:true,reward:1000,xp:25,task_id:task,profile:await player(env,u)});

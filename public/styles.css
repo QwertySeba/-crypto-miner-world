@@ -677,3 +677,36 @@ html[dir="rtl"] input,html[dir="rtl"] textarea{direction:rtl;text-align:right}
 
 /* Community shortcut in the main header */
 .community-menu-btn{display:flex;align-items:center;gap:5px;flex-shrink:0;border:1px solid #287b91;border-radius:9px;padding:7px 8px;background:linear-gradient(120deg,#123746,#142b43);color:#83edff;box-shadow:0 0 14px #2dd8ff18;cursor:pointer}.community-menu-btn span{font-size:17px;line-height:1}.community-menu-btn b{font-size:8px;letter-spacing:.45px;white-space:nowrap}@media(max-width:390px){.community-menu-btn{padding:7px 6px;gap:3px}.community-menu-btn b{font-size:7px}.topbar{gap:5px}.language-switcher{gap:1px}}
+
+
+/* Mobile viewport repair: compact header, prevent horizontal page overflow */
+@media(max-width:560px){
+  html,body{width:100%;max-width:100%;overflow-x:hidden}
+  .app{width:100%;max-width:620px;min-width:0;margin-inline:auto;padding-left:14px;padding-right:14px}
+  .topbar{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;min-width:0}
+  .topbar>.brand{width:100%;min-width:0}
+  .topbar>div:last-child{
+    width:100%;min-width:0;display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px!important
+  }
+  .language-switcher{width:100%;min-width:0;justify-content:space-between;gap:2px}
+  .language-option{flex:1;min-width:0;padding-left:5px;padding-right:5px}
+  .community-menu-btn{min-width:0;justify-content:center;padding:9px 8px}
+  .community-menu-btn b{font-size:8px}
+  .level{min-width:66px;padding:6px 8px}
+  .stats,main,.view,.farm-dashboard,.mining-hero{width:100%;min-width:0}
+  .mining-hero{grid-template-columns:minmax(0,1fr) minmax(78px,.55fr);gap:7px;padding:18px 13px}
+  .mining-hero-copy{min-width:0}
+  .mining-hero h1,.mining-hero p{overflow-wrap:anywhere}
+  .bottom-nav{display:flex;flex-wrap:nowrap;width:100%;max-width:620px}
+  .bottom-nav button{min-width:0;flex:1}
+  .bottom-nav button[hidden]{display:none!important}
+}
+@media(max-width:360px){
+  .community-menu-btn{width:38px;height:40px;padding:6px}
+  .community-menu-btn b{display:none}
+  .community-menu-btn span{font-size:20px}
+  .app{padding-left:11px;padding-right:11px}
+  .mining-hero{grid-template-columns:minmax(0,1fr) 76px}
+  .mining-hero-art{width:76px;font-size:48px}
+}

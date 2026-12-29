@@ -200,9 +200,9 @@ async function moderateCommunityMessage(update,env){
   const member=await telegramApi(env,"getChatMember",{chat_id:chat.id,user_id:from.id});
   if(["creator","administrator"].includes(member?.status))return null;
   const normalized=text.toLowerCase().replace(/\\s+/g," ").trim();
-  const urls=[...normalized.matchAll(/(?:https?:\\/\\/|www\\.)[^\\s]+|(?:t\\.me\\/)[^\\s]+/gi)].map(x=>x[0].replace(/[),.!?]+$/,""));
+  const urls=[...normalized.matchAll(/https?:\/\/[^\s]+|www\.[^\s]+|t\.me\/[^\s]+/gi)].map(x=>x[0].replace(/[),.!?]+$/,""));
   const allowed=["t.me","telegram.me","crypto-miner-world.muradguseinov500.workers.dev","x.com","twitter.com","instagram.com","youtube.com","youtu.be"];
-  const hostOf=value=>{try{return new URL(value.startsWith("http")?value:"https://"+value).hostname.toLowerCase().replace(/^www\\./,"")}catch{return ""}};
+  const hostOf=value=>{try{return new URL(value.startsWith("http")?value:"https://"+value).hostname.toLowerCase().replace(/^www\./,"")}catch{return ""}};
   const badLink=urls.some(value=>{const host=hostOf(value);return host&&!allowed.some(domain=>host===domain||host.endsWith("."+domain))});
   const scam=/seed phrase|recovery phrase|private key|connect your wallet|verify your wallet|claim (?:your )?airdrop|double your (?:coins|crypto)|send (?:me )?(?:ton|crypto|coins)|wallet verification/i.test(text);
   const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalized))));

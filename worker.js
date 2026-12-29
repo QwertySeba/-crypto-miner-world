@@ -192,7 +192,7 @@ async function drainStarPaymentRefunds(env,limit=10){
 async function moderateCommunityMessage(update,env){
  const msg=update?.message;
  const chat=msg?.chat,from=msg?.from;
- if(!msg||!chat||!from||!["group","supergroup"].includes(chat.type)||String(chat.username||"").toLowerCase()!=="cryptominercworldcommunity")return null;
+ if(!msg||!chat||!from||!["group","supergroup"].includes(chat.type)||String(chat.username||"").toLowerCase()!=="cryptominerworldcommunity")return null;
  if(from.is_bot||!from.id)return null;
  const text=String(msg.text||msg.caption||"").trim();
  if(!text)return null;

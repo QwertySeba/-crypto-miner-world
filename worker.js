@@ -189,10 +189,59 @@ async function drainStarPaymentRefunds(env,limit=10){
  return {processed};
 }
 
+async function moderateCommunityMessage(update,env){
+ const msg=update?.message;
+ const chat=msg?.chat,from=msg?.from;
+ if(!msg||!chat||!from||!["group","supergroup"].includes(chat.type)||String(chat.username||"").toLowerCase()!=="cryptominerworldcommunity")return null;
+ if(from.is_bot||!from.id)return null;
+ const text=String(msg.text||msg.caption||"").trim();
+ if(!text)return null;
+ try{
+  const member=await telegramApi(env,"getChatMember",{chat_id:chat.id,user_id:from.id});
+  if(["creator","administrator"].includes(member?.status))return null;
+  const normalized=text.toLowerCase().replace(/\\s+/g," ").trim();
+  const urls=[...normalized.matchAll(/https?:\/\/[^\s]+|www\.[^\s]+|t\.me\/[^\s]+/gi)].map(x=>x[0].replace(/[),.!?]+$/,""));
+  const allowed=["t.me","telegram.me","crypto-miner-world.muradguseinov500.workers.dev","x.com","twitter.com","instagram.com","youtube.com","youtu.be"];
+  const hostOf=value=>{try{return new URL(value.startsWith("http")?value:"https://"+value).hostname.toLowerCase().replace(/^www\./,"")}catch{return ""}};
+  const badLink=urls.some(value=>{const host=hostOf(value);return host&&!allowed.some(domain=>host===domain||host.endsWith("."+domain))});
+  const scam=/seed phrase|recovery phrase|private key|connect your wallet|verify your wallet|claim (?:your )?airdrop|double your (?:coins|crypto)|send (?:me )?(?:ton|crypto|coins)|wallet verification/i.test(text);
+  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalized))));
+  const previous=await env.DB.prepare("SELECT strikes,last_violation_at,last_message_hash,last_message_at,repeat_count FROM community_moderation WHERE chat_id=? AND user_id=?").bind(String(chat.id),String(from.id)).first();
+  const now=Math.floor(Date.now()/1000);
+  const repeated=previous?.last_message_hash===digest&&now-Number(previous.last_message_at||0)<=120;
+  const violation=badLink||scam||(repeated&&Number(previous?.repeat_count||0)>=1);
+  if(!violation){
+   await env.DB.prepare("INSERT INTO community_moderation(chat_id,user_id,strikes,last_violation_at,last_message_hash,last_message_at,repeat_count,updated_at) VALUES(?,?,COALESCE(?,0),COALESCE(?,0),?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET last_message_hash=excluded.last_message_hash,last_message_at=excluded.last_message_at,repeat_count=CASE WHEN community_moderation.last_message_hash=excluded.last_message_hash AND excluded.last_message_at-community_moderation.last_message_at<=120 THEN community_moderation.repeat_count+1 ELSE 0 END,updated_at=excluded.updated_at").bind(String(chat.id),String(from.id),Number(previous?.strikes||0),Number(previous?.last_violation_at||0),digest,now,repeated?Number(previous?.repeat_count||0)+1:0,now).run();
+   return null;
+  }
+  const strikes=previous&&now-Number(previous.last_violation_at||0)<=86400?Number(previous.strikes||0)+1:1;
+  await telegramApi(env,"deleteMessage",{chat_id:chat.id,message_id:msg.message_id});
+  const until=strikes>=3?now+86400:null;
+  await env.DB.prepare("INSERT INTO community_moderation(chat_id,user_id,strikes,last_violation_at,last_message_hash,last_message_at,repeat_count,restricted_until,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET strikes=excluded.strikes,last_violation_at=excluded.last_violation_at,last_message_hash=excluded.last_message_hash,last_message_at=excluded.last_message_at,repeat_count=excluded.repeat_count,restricted_until=excluded.restricted_until,updated_at=excluded.updated_at").bind(String(chat.id),String(from.id),strikes,now,digest,now,repeated?Number(previous?.repeat_count||0)+1:0,until,now).run();
+  await env.DB.prepare("INSERT INTO community_moderation_log(chat_id,user_id,username,violation_type,strike,created_at) VALUES(?,?,?,?,?,?)").bind(String(chat.id),String(from.id),String(from.username||""),badLink?"unapproved_link":scam?"suspected_phishing":"repeated_message",strikes,now).run();
+  const mention=from.username?"@"+from.username:(String(from.first_name||"Участник"));
+  const warning=strikes>=3
+   ? "🛡️ "+mention+", сообщение удалено. За три нарушения вы временно ограничены в отправке сообщений на 24 часа."
+   : "⚠️ "+mention+", сообщение удалено: ссылки разрешены только на официальные ресурсы проекта. Повторные нарушения приведут к временному ограничению.";
+  if(until){
+   await telegramApi(env,"restrictChatMember",{chat_id:chat.id,user_id:from.id,until_date:until,use_independent_chat_permissions:true,permissions:{can_send_messages:false,can_send_audios:false,can_send_documents:false,can_send_photos:false,can_send_videos:false,can_send_video_notes:false,can_send_voice_notes:false,can_send_polls:false,can_send_other_messages:false,can_add_web_page_previews:false}});
+  }
+  await telegramApi(env,"sendMessage",{chat_id:chat.id,text:warning,reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
+  const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\\d+$/.test(x));
+  const alert="🛡 COMMUNITY MODERATION\nUser: "+mention+" ("+from.id+")\nViolation: "+(badLink?"unapproved external link":scam?"suspected phishing":"repeated message")+"\nStrike: "+strikes+(until?"\nRestriction: 24 hours":"")+"\nMessage: "+text.slice(0,500);
+  for(const admin of admins){try{await telegramApi(env,"sendMessage",{chat_id:Number(admin),text:alert,disable_web_page_preview:true})}catch(error){console.error("community_moderation_admin_alert_failed",String(error?.message||error))}}
+  return json({ok:true});
+ }catch(error){
+  console.error("community_moderation_failed",JSON.stringify({chat_id:chat.id,user_id:from.id,error:String(error?.message||error)}));
+  return null;
+ }
+}
 async function handleTelegramUpdate(req,env){
  const secret=await telegramWebhookSecret(env);
  if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==secret)return json({ok:false},403);
  const update=await req.json();
+ const moderation=await moderateCommunityMessage(update,env);
+ if(moderation)return moderation;
  const incoming=update.message;
  if(incoming?.text&&incoming.chat?.type==="private"){
   const rawText=String(incoming.text).trim(),command=(rawText.split(/\s+/)[0]||"").split("@")[0].toLowerCase();

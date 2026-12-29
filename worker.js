@@ -100,10 +100,10 @@ async function queueDailyCoinStats(env){
  }
 }
 async function drainBotNotificationOutbox(env){
- const rows=await env.DB.prepare("SELECT n.id,n.telegram_id,n.message_text,n.attempts,p.language FROM bot_notification_outbox n LEFT JOIN players p ON p.telegram_id=n.telegram_id WHERE n.status='pending' ORDER BY n.id LIMIT 50").all();
+ const rows=await env.DB.prepare("SELECT n.id,n.telegram_id,n.message_text,n.attempts,n.locale,p.language FROM bot_notification_outbox n LEFT JOIN players p ON p.telegram_id=n.telegram_id WHERE n.status='pending' ORDER BY n.id LIMIT 50").all();
  for(const row of rows.results||[]){
   try{
-   const locale=["ru","en","ar"].includes(row.language)?row.language:"ru";
+   const locale=["ru","en","ar"].includes(row.locale)?row.locale:(["ru","en","ar"].includes(row.language)?row.language:"ru");
    const buttonText=String(row.notification_key||"").startsWith("broadcast:")?"⛏️ Open Crypto Miner World":({ru:"⛏️ Открыть Crypto Miner World",en:"⛏️ Open Crypto Miner World",ar:"⛏️ افتح عالم تعدين العملات"}[locale]);
    await telegramApi(env,"sendMessage",{chat_id:row.telegram_id,text:row.message_text,reply_markup:{inline_keyboard:[[{text:buttonText,web_app:{url:"https://crypto-miner-world.muradguseinov500.workers.dev/"}}]]}});
    await env.DB.prepare("UPDATE bot_notification_outbox SET status='sent',sent_at=unixepoch(),attempts=attempts+1,last_error=NULL WHERE id=? AND status='pending'").bind(row.id).run();
@@ -990,15 +990,15 @@ export default{async fetch(req,env){
     const admins=String(env.SPONSOR_ADMIN_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\d+$/.test(x));
     if(!admins.includes(String(u.id)))return json({error:"Доступ закрыт."},403);
     if(req.method==="GET"){
-     const rows=await env.DB.prepare("SELECT notification_key,MAX(message_text) message_text,MIN(created_at) created_at,COUNT(*) total,SUM(CASE WHEN status='sent' THEN 1 ELSE 0 END) sent,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) pending,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) failed FROM bot_notification_outbox WHERE notification_key LIKE 'broadcast:%' GROUP BY notification_key ORDER BY MIN(id) DESC LIMIT 10").all();
-     return json({broadcasts:(rows.results||[]).map(x=>({id:String(x.notification_key).slice(10),message:x.message_text,createdAt:Number(x.created_at||0),total:Number(x.total||0),sent:Number(x.sent||0),pending:Number(x.pending||0),failed:Number(x.failed||0)}))});
+     const rows=await env.DB.prepare("SELECT notification_key,MAX(CASE WHEN locale='ru' THEN message_text END) message_ru,MAX(CASE WHEN locale='en' THEN message_text END) message_en,MAX(CASE WHEN locale='ar' THEN message_text END) message_ar,MIN(created_at) created_at,COUNT(*) total,SUM(CASE WHEN status='sent' THEN 1 ELSE 0 END) sent,SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) pending,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) failed FROM bot_notification_outbox WHERE notification_key LIKE 'broadcast:%' GROUP BY notification_key ORDER BY MIN(id) DESC LIMIT 10").all();
+     return json({broadcasts:(rows.results||[]).map(x=>({id:String(x.notification_key).slice(10),messages:{ru:x.message_ru||"",en:x.message_en||"",ar:x.message_ar||""},createdAt:Number(x.created_at||0),total:Number(x.total||0),sent:Number(x.sent||0),pending:Number(x.pending||0),failed:Number(x.failed||0)}))});
     }
     let body;try{body=await req.json()}catch{return json({error:"Некорректный запрос."},400)}
-    const message=String(body.message||"").trim();
-    if(!message)return json({error:"Введите текст уведомления."},400);
-    if(message.length>3500)return json({error:"Максимальная длина сообщения — 3500 символов."},400);
+    const messages={ru:String(body.message_ru||"").trim(),en:String(body.message_en||"").trim(),ar:String(body.message_ar||"").trim()};
+    if(!messages.ru||!messages.en||!messages.ar)return json({error:"Добавьте версии уведомления на русском, английском и арабском языках."},400);
+    if(Object.values(messages).some(message=>message.length>3500))return json({error:"Максимальная длина каждой версии — 3500 символов."},400);
     const key="broadcast:"+crypto.randomUUID().replace(/-/g,"");
-    const queued=await env.DB.prepare("INSERT INTO bot_notification_outbox(telegram_id,notification_key,message_text,status,attempts) SELECT telegram_id,?,?, 'pending',0 FROM players WHERE telegram_id IS NOT NULL AND TRIM(telegram_id)<>''").bind(key,message).run();
+    const queued=await env.DB.prepare("INSERT INTO bot_notification_outbox(telegram_id,notification_key,message_text,status,attempts,locale) SELECT telegram_id,?,CASE WHEN language='ru' THEN ? WHEN language='ar' THEN ? ELSE ? END,'pending',0,CASE WHEN language IN ('ru','ar') THEN language ELSE 'en' END FROM players WHERE telegram_id IS NOT NULL AND TRIM(telegram_id)<>''").bind(key,messages.ru,messages.ar,messages.en).run();
     const total=Number(queued.meta?.changes||0);
     if(!total)return json({error:"Не найдено пользователей для рассылки."},409);
     return json({success:true,id:key.slice(10),total});

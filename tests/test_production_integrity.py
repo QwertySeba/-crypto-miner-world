@@ -229,7 +229,7 @@ class ProductionIntegrityTests(unittest.TestCase):
     def test_community_moderation_is_scoped_and_uses_persistent_strikes(self):
         worker = self.worker
         migration = (ROOT / "migrations" / "0013_community_moderation.sql").read_text(encoding="utf-8")
-        self.assertIn('String(chat.username||"").toLowerCase()!=="cryptominercworldcommunity"', worker)
+        self.assertIn('String(chat.username||"").toLowerCase()!=="cryptominerworldcommunity"', worker)
         self.assertIn('getChatMember', worker)
         self.assertIn('deleteMessage', worker)
         self.assertIn('restrictChatMember', worker)

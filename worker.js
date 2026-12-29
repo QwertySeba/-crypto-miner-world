@@ -206,7 +206,7 @@ async function moderateCommunityMessage(update,env){
   const badLink=urls.some(value=>{const host=hostOf(value);return host&&!allowed.some(domain=>host===domain||host.endsWith("."+domain))});
   const scam=/seed phrase|recovery phrase|private key|connect your wallet|verify your wallet|claim (?:your )?airdrop|double your (?:coins|crypto)|send (?:me )?(?:ton|crypto|coins)|wallet verification/i.test(text);
   const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalized))));
-  const previous=await env.DB.prepare("SELECT strikes,last_violation_at,last_message_hash,last_message_at FROM community_moderation WHERE chat_id=? AND user_id=?").bind(String(chat.id),String(from.id)).first();
+  const previous=await env.DB.prepare("SELECT strikes,last_violation_at,last_message_hash,last_message_at,repeat_count FROM community_moderation WHERE chat_id=? AND user_id=?").bind(String(chat.id),String(from.id)).first();
   const now=Math.floor(Date.now()/1000);
   const repeated=previous?.last_message_hash===digest&&now-Number(previous.last_message_at||0)<=120;
   const violation=badLink||scam||(repeated&&Number(previous?.repeat_count||0)>=1);

@@ -213,5 +213,18 @@ class ProductionIntegrityTests(unittest.TestCase):
         db.executescript(migration)
         self.assertEqual(db.execute("SELECT id,price,income_per_hour FROM miners ORDER BY price").fetchall(), expected)
 
+    def test_telegram_community_social_task_uses_membership_verification_and_one_time_reward(self):
+        worker = self.worker
+        app = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('telegram_community:{chat:"@CryptoMinerWorldCommunity"', worker)
+        self.assertIn('getChatMember?chat_id=', worker)
+        self.assertIn("task_id IN ('telegram_channel','telegram_community')", worker)
+        self.assertIn("telegram_community", app)
+        self.assertIn("data-social-claim=", app)
+        self.assertIn("+1000 ◈ · +25 XP", app)
+        self.assertIn("INSERT OR IGNORE INTO social_task_claims", worker)
+        self.assertIn("WHERE changes()>0", worker)
+
+
 if __name__ == "__main__":
     unittest.main()

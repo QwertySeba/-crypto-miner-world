@@ -226,5 +226,30 @@ class ProductionIntegrityTests(unittest.TestCase):
         self.assertIn("WHERE changes()>0", worker)
 
 
+    def test_community_moderation_is_scoped_and_uses_persistent_strikes(self):
+        worker = self.worker
+        migration = (ROOT / "migrations" / "0013_community_moderation.sql").read_text(encoding="utf-8")
+        self.assertIn('String(chat.username||"").toLowerCase()!=="cryptominercworldcommunity"', worker)
+        self.assertIn('getChatMember', worker)
+        self.assertIn('deleteMessage', worker)
+        self.assertIn('restrictChatMember', worker)
+        self.assertIn('SELECT strikes,last_violation_at,last_message_hash,last_message_at,repeat_count FROM community_moderation', worker)
+        self.assertIn('strikes>=3?now+86400:null', worker)
+        self.assertIn('SPONSOR_ADMIN_IDS', worker)
+        self.assertIn('CREATE TABLE IF NOT EXISTS community_moderation', migration)
+        self.assertIn('CREATE TABLE IF NOT EXISTS community_moderation_log', migration)
+        self.assertNotIn('UPDATE players', migration)
+        self.assertNotIn('UPDATE transactions', migration)
+
+        db = sqlite3.connect(":memory:")
+        db.executescript(migration)
+        db.execute("INSERT INTO community_moderation(chat_id,user_id,strikes,last_violation_at,updated_at) VALUES('chat','user',2,100,100)")
+        db.execute("INSERT INTO community_moderation_log(chat_id,user_id,violation_type,strike,created_at) VALUES('chat','user','unapproved_link',3,101)")
+        self.assertEqual(db.execute("SELECT strikes FROM community_moderation WHERE chat_id='chat' AND user_id='user'").fetchone(), (2,))
+        self.assertEqual(db.execute("SELECT count(*) FROM community_moderation_log").fetchone(), (1,))
+        db.executescript(migration)
+        self.assertEqual(db.execute("SELECT count(*) FROM community_moderation_log").fetchone(), (1,))
+
+
 if __name__ == "__main__":
     unittest.main()
